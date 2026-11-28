@@ -6,6 +6,7 @@ from unittest.mock import patch
 import pytest
 import requests
 from conftest import (
+    TEST_DOCTOR_FIELDS,
     TEST_CONFIRMED_ID_TURNO,
     TEST_DURACION_INDIVIDUAL,
     TEST_ESPECIALIDAD_ID,
@@ -409,7 +410,7 @@ class TestFindAppointmentView:
         response_data = json.loads(response.content)
         assert response_data["success"] is False
         assert (
-            "id_servicio, id_sucursal, id_recurso, id_especialidad, id_tipo_recurso, id_prestacion, id_tipo_prestacion, and nombre_tipo_prestacion are required"
+            "id_servicio, id_sucursal, id_especialidad, id_prestacion, id_tipo_prestacion, and nombre_tipo_prestacion are required"
             in response_data["error"]
         )
 
@@ -639,6 +640,7 @@ class TestBestAppointmentListView:
         # Create two appointments - one interested, one not interested
         interested_appointment = BestAppointmentFound.objects.create(
             appointment_wanted=find_appointment,
+            **TEST_DOCTOR_FIELDS,
             patient=patient,
             datetime=timezone.now() + timedelta(days=1),
             not_interested=False,
@@ -646,6 +648,7 @@ class TestBestAppointmentListView:
 
         not_interested_appointment = BestAppointmentFound.objects.create(
             appointment_wanted=find_appointment,
+            **TEST_DOCTOR_FIELDS,
             patient=patient,
             datetime=timezone.now() + timedelta(days=2),
             not_interested=True,
@@ -811,6 +814,7 @@ class TestBestAppointmentListView:
 
         best_appointment = BestAppointmentFound.objects.create(
             appointment_wanted=find_appointment,
+            **TEST_DOCTOR_FIELDS,
             patient=patient,
             datetime=timezone.now(),
         )
@@ -1473,3 +1477,120 @@ class TestAppointmentViewDelete:
         data = json.loads(response.content)
         assert data["success"] is False
         assert data["error"] == "Network error - please try again later"
+
+
+SPECIALTY_SEARCH_REQUEST = {
+    "id_servicio": TEST_SERVICIO_ID,
+    "id_sucursal": TEST_SUCURSAL_ID,
+    "id_especialidad": TEST_ESPECIALIDAD_ID,
+    "id_prestacion": TEST_PRESTACION_ID,
+    "id_tipo_prestacion": TEST_TIPO_PRESTACION_ID,
+    "nombre_tipo_prestacion": "CONSULTA",
+    "servicio": "TRAUMATOLOGIA",
+    "sucursal": "CERRO",
+    "especialidad": "TRAUMATOLOGIA",
+}
+
+
+class TestSpecialtySearchViews:
+    """Searching any doctor of a specialty, end to end through the API"""
+
+    @pytest.mark.django_db
+    def test_create_search_without_a_doctor(self, client: Any, patient: Any) -> None:
+        url = reverse("sanatorio_allende:api_find_appointments")
+        data = {**SPECIALTY_SEARCH_REQUEST, "patient_id": patient.id}
+
+        response = client.post(url, json.dumps(data), content_type="application/json")
+
+        assert response.status_code == 200
+        created = FindAppointment.objects.get(id=response.json()["appointment_id"])
+        assert created.is_specialty_search
+        assert created.id_recurso is None
+        assert created.id_tipo_recurso is None
+        assert created.doctor_name == ""
+        assert created.especialidad == "TRAUMATOLOGIA"
+        assert created.active is True
+
+    @pytest.mark.django_db
+    def test_doctor_without_its_resource_type_is_rejected(
+        self, client: Any, patient: Any
+    ) -> None:
+        url = reverse("sanatorio_allende:api_find_appointments")
+        data = {
+            **SPECIALTY_SEARCH_REQUEST,
+            "patient_id": patient.id,
+            "id_recurso": TEST_RECURSO_ID,
+        }
+
+        response = client.post(url, json.dumps(data), content_type="application/json")
+
+        assert response.status_code == 400
+        assert not FindAppointment.objects.exists()
+
+    @pytest.mark.django_db
+    def test_list_searches_shows_a_specialty_search_without_doctor(
+        self, client: Any, patient: Any, specialty_find_appointment: Any
+    ) -> None:
+        url = reverse("sanatorio_allende:api_find_appointments")
+
+        response = client.get(url, {"patient_id": patient.id})
+
+        [search] = response.json()["appointments"]
+        assert search["name"] == ""
+        assert search["doctor_id"] is None
+        assert search["especialidad"] == "TRAUMATOLOGIA"
+
+    @pytest.mark.django_db
+    def test_found_appointment_shows_the_doctor_who_has_it(
+        self, client: Any, patient: Any, specialty_find_appointment: Any
+    ) -> None:
+        BestAppointmentFound.objects.create(
+            appointment_wanted=specialty_find_appointment,
+            patient=patient,
+            datetime=timezone.now() + timedelta(days=3),
+            id_recurso=777,
+            id_tipo_recurso=1,
+            doctor_name="DRA. TRAUMA",
+        )
+        url = reverse("sanatorio_allende:api_best_appointments")
+
+        response = client.get(url, {"patient_id": patient.id})
+
+        [found] = response.json()["best_appointments"]
+        assert found["doctor_name"] == "DRA. TRAUMA"
+        assert found["especialidad"] == "TRAUMATOLOGIA"
+
+    @pytest.mark.django_db
+    @patch("sanatorio_allende.allende_api.requests.post")
+    def test_booking_goes_to_the_doctor_who_has_the_appointment(
+        self,
+        mock_post: Any,
+        client: Any,
+        patient: Any,
+        specialty_find_appointment: Any,
+    ) -> None:
+        mock_post.return_value.status_code = 200
+        mock_post.return_value.json.return_value = {
+            "Entidad": {"Id": TEST_CONFIRMED_ID_TURNO}
+        }
+        found = BestAppointmentFound.objects.create(
+            appointment_wanted=specialty_find_appointment,
+            patient=patient,
+            datetime=timezone.now() + timedelta(days=3),
+            id_recurso=777,
+            id_tipo_recurso=1,
+            doctor_name="DRA. TRAUMA",
+        )
+        url = reverse("sanatorio_allende:api_appointment")
+
+        response = client.post(
+            url,
+            json.dumps({"appointment_id": found.id}),
+            content_type="application/json",
+        )
+
+        assert response.status_code == 200
+        criteria = mock_post.call_args[1]["json"]["CriterioBusquedaDto"]
+        assert criteria["IdRecurso"] == 777
+        assert criteria["IdTipoRecurso"] == 1
+        assert criteria["IdEspecialidad"] == TEST_ESPECIALIDAD_ID

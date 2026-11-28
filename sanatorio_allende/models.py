@@ -23,18 +23,23 @@ class PacienteAllende(models.Model):
 
 
 class FindAppointment(models.Model):
+    """
+    What the patient wants an appointment for: one doctor, or any doctor of a
+    specialty when no doctor (id_recurso) is given.
+    """
+
     DEFAULT_DESIRED_TIMEFRAME = "anytime"
 
     patient = models.ForeignKey(PacienteAllende, on_delete=models.CASCADE)
-    doctor_name = models.CharField(max_length=255, db_index=True)
+    doctor_name = models.CharField(max_length=255, db_index=True, blank=True)
     id_servicio = models.IntegerField()
     servicio = models.CharField(max_length=255)
     id_sucursal = models.IntegerField()
     sucursal = models.CharField(max_length=255)
     id_especialidad = models.IntegerField()
     especialidad = models.CharField(max_length=255)
-    id_recurso = models.IntegerField()
-    id_tipo_recurso = models.IntegerField()
+    id_recurso = models.IntegerField(null=True, blank=True)
+    id_tipo_recurso = models.IntegerField(null=True, blank=True)
 
     id_prestacion = models.IntegerField()
     id_tipo_prestacion = models.IntegerField()
@@ -54,8 +59,12 @@ class FindAppointment(models.Model):
     )
     active = models.BooleanField(default=False)
 
+    @property
+    def is_specialty_search(self) -> bool:
+        return self.id_recurso is None
+
     def __str__(self) -> str:
-        return f"{self.doctor_name} - {self.especialidad}"
+        return f"{self.doctor_name or 'Cualquier profesional'} - {self.especialidad}"
 
     class Meta:
         verbose_name = "Find Appointment"
@@ -69,6 +78,12 @@ class BestAppointmentFound(models.Model):
     datetime = models.DateTimeField()
     not_interested = models.BooleanField(default=False)
 
+    # The doctor the appointment is with. For a specialty search it is whoever
+    # had the earliest appointment, so it can differ from one find to the next.
+    id_recurso = models.IntegerField()
+    id_tipo_recurso = models.IntegerField()
+    doctor_name = models.CharField(max_length=255)
+
     # Fields for appointment confirmation
     duracion_individual = models.IntegerField(null=True, blank=True)
     id_plantilla_turno = models.IntegerField(null=True, blank=True)
@@ -80,7 +95,7 @@ class BestAppointmentFound(models.Model):
     confirmed_at = models.DateTimeField(null=True, blank=True)
 
     def __str__(self) -> str:
-        return f"{self.appointment_wanted.doctor_name} - {self.datetime}"
+        return f"{self.doctor_name} - {self.datetime}"
 
     class Meta:
         # Allow multiple BestAppointmentFound per FindAppointment

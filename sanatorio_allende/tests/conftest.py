@@ -8,6 +8,7 @@ from django.contrib.auth.models import User
 from django.test import Client
 from django.utils import timezone
 
+from sanatorio_allende.allende_api import AllendeDoctor
 from sanatorio_allende.models import (
     BestAppointmentFound,
     DeviceRegistration,
@@ -34,6 +35,17 @@ TEST_ID_PLANTILLA_TURNO = 81268
 TEST_ID_ITEM_PLANTILLA = 767071
 TEST_PATIENT_PASSWORD = "testpass123"
 TEST_FRESH_ALLENDE_TOKEN = "Bearer fresh-token"
+TEST_DOCTOR = AllendeDoctor(
+    id_recurso=TEST_RECURSO_ID,
+    id_tipo_recurso=TEST_TIPO_RECURSO_ID,
+    name="Dr. Juan Pérez",
+)
+# The doctor columns of an appointment found with TEST_DOCTOR
+TEST_DOCTOR_FIELDS = {
+    "id_recurso": TEST_DOCTOR.id_recurso,
+    "id_tipo_recurso": TEST_DOCTOR.id_tipo_recurso,
+    "doctor_name": TEST_DOCTOR.name,
+}
 
 
 @pytest.fixture
@@ -106,6 +118,25 @@ def find_appointment(patient: PacienteAllende) -> FindAppointment:
 
 
 @pytest.fixture
+def specialty_find_appointment(patient: PacienteAllende) -> FindAppointment:
+    """A search for any doctor of a specialty"""
+    return FindAppointment.objects.create(
+        id_servicio=TEST_SERVICIO_ID,
+        servicio="TRAUMATOLOGIA",
+        id_sucursal=TEST_SUCURSAL_ID,
+        sucursal="CERRO",
+        id_especialidad=TEST_ESPECIALIDAD_ID,
+        especialidad="TRAUMATOLOGIA",
+        id_prestacion=TEST_PRESTACION_ID,
+        id_tipo_prestacion=TEST_TIPO_PRESTACION_ID,
+        nombre_tipo_prestacion="CONSULTA",
+        patient=patient,
+        desired_timeframe="anytime",
+        active=True,
+    )
+
+
+@pytest.fixture
 def best_appointment_found(
     find_appointment: FindAppointment, patient: PacienteAllende
 ) -> BestAppointmentFound:
@@ -114,6 +145,7 @@ def best_appointment_found(
         appointment_wanted=find_appointment,
         patient=patient,
         datetime=timezone.now() + timedelta(days=1),
+        **TEST_DOCTOR_FIELDS,
         duracion_individual=TEST_DURACION_INDIVIDUAL,
         id_plantilla_turno=TEST_PLANTILLA_TURNO_ID,
         id_item_plantilla=TEST_ITEM_PLANTILLA_ID,

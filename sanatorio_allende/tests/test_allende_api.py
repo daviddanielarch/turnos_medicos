@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from sanatorio_allende.allende_api import Allende
+from sanatorio_allende.allende_api import Allende, AllendeDoctor, UnauthorizedException
 
 
 def make_response(status_code: int, payload: Any = None) -> MagicMock:
@@ -64,3 +64,128 @@ class TestAllendeLogin:
 
         assert allende.login("12345678", "secret") == "Bearer still-valid"
         mock_post.assert_not_called()
+
+
+FIRST_OF_EACH_DOCTOR_URL = (
+    "https://miportal.sanatorioallende.com/backend/api/DisponibilidadDeTurnos/"
+    "ObtenerPrimerTurnoAsignableDeCadaRecursoDelServicioParaPortalWebConParticular"
+)
+
+
+class TestFindDoctorWithEarliestAppointment:
+    """A specialty search asks Allende for the first slot of every doctor in it"""
+
+    @patch("sanatorio_allende.allende_api.requests.post")
+    def test_picks_the_doctor_whose_first_appointment_comes_first(
+        self, mock_post: Any
+    ) -> None:
+        mock_post.return_value = make_response(
+            200,
+            {
+                "PrimerosTurnosDeCadaRecurso": [
+                    {
+                        "IdRecurso": 10,
+                        "IdTipoRecurso": 1,
+                        "Recurso": "LATER DOCTOR",
+                        "Fecha": "2026-12-10T00:00:00",
+                        "Hora": "08:00",
+                    },
+                    {
+                        "IdRecurso": 20,
+                        "IdTipoRecurso": 1,
+                        "Recurso": " EARLIER DOCTOR ",
+                        "Fecha": "2026-12-03T00:00:00",
+                        "Hora": "16:30",
+                    },
+                ]
+            },
+        )
+        criteria = {"IdServicio": 7, "IdRecurso": 0}
+
+        doctor = Allende("Bearer token").find_doctor_with_earliest_appointment(criteria)
+
+        assert doctor == AllendeDoctor(
+            id_recurso=20, id_tipo_recurso=1, name="EARLIER DOCTOR"
+        )
+        assert mock_post.call_args[0][0] == FIRST_OF_EACH_DOCTOR_URL
+        assert mock_post.call_args[1]["json"] == criteria
+        assert mock_post.call_args[1]["headers"]["authorization"] == "Bearer token"
+
+    @patch("sanatorio_allende.allende_api.requests.post")
+    def test_reads_the_first_appointment_fields_when_date_and_time_are_missing(
+        self, mock_post: Any
+    ) -> None:
+        mock_post.return_value = make_response(
+            200,
+            {
+                "PrimerosTurnosDeCadaRecurso": [
+                    {
+                        "IdRecurso": 10,
+                        "IdTipoRecurso": 1,
+                        "NombreRecurso": "ONLY DOCTOR",
+                        "FechaPrimerTurno": "2026-12-10",
+                        "HoraPrimerTurno": "08:00",
+                    },
+                ]
+            },
+        )
+
+        doctor = Allende("Bearer token").find_doctor_with_earliest_appointment({})
+
+        assert doctor == AllendeDoctor(
+            id_recurso=10, id_tipo_recurso=1, name="ONLY DOCTOR"
+        )
+
+    @patch("sanatorio_allende.allende_api.requests.post")
+    def test_ignores_doctors_without_a_bookable_time(self, mock_post: Any) -> None:
+        """Allende lists doctors that do not take the patient's coverage with no time"""
+        mock_post.return_value = make_response(
+            200,
+            {
+                "PrimerosTurnosDeCadaRecurso": [
+                    {
+                        "IdRecurso": 10,
+                        "IdTipoRecurso": 1,
+                        "Recurso": "NO TIME",
+                        "Fecha": "2026-12-01T00:00:00",
+                        "Hora": None,
+                        "Atiende": False,
+                    },
+                    {
+                        "IdRecurso": 20,
+                        "IdTipoRecurso": 1,
+                        "Recurso": "HAS TIME",
+                        "Fecha": "2026-12-05T00:00:00",
+                        "Hora": "09:00",
+                    },
+                ]
+            },
+        )
+
+        doctor = Allende("Bearer token").find_doctor_with_earliest_appointment({})
+
+        assert doctor is not None
+        assert doctor.name == "HAS TIME"
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"PrimerosTurnosDeCadaRecurso": []},
+            {"PrimerosTurnosDeCadaRecurso": None},
+            None,
+        ],
+    )
+    @patch("sanatorio_allende.allende_api.requests.post")
+    def test_no_doctor_when_nobody_has_appointments(
+        self, mock_post: Any, payload: Any
+    ) -> None:
+        mock_post.return_value = make_response(200, payload)
+
+        assert Allende("Bearer token").find_doctor_with_earliest_appointment({}) is None
+
+    @patch("sanatorio_allende.allende_api.requests.post")
+    def test_expired_token_raises_unauthorized(self, mock_post: Any) -> None:
+        mock_post.return_value = make_response(401)
+
+        with pytest.raises(UnauthorizedException):
+            Allende("Bearer expired").find_doctor_with_earliest_appointment({})

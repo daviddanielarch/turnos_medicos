@@ -236,9 +236,7 @@ class FindAppointmentView(LoginRequiredMixin, View):
         if (
             not id_servicio
             or not id_sucursal
-            or not id_recurso
             or not id_especialidad
-            or not id_tipo_recurso
             or not id_prestacion
             or not id_tipo_prestacion
             or not nombre_tipo_prestacion
@@ -246,7 +244,17 @@ class FindAppointmentView(LoginRequiredMixin, View):
             return JsonResponse(
                 {
                     "success": False,
-                    "error": "id_servicio, id_sucursal, id_recurso, id_especialidad, id_tipo_recurso, id_prestacion, id_tipo_prestacion, and nombre_tipo_prestacion are required",
+                    "error": "id_servicio, id_sucursal, id_especialidad, id_prestacion, id_tipo_prestacion, and nombre_tipo_prestacion are required",
+                },
+                status=400,
+            )
+
+        # Without a doctor the search is for any doctor of the specialty
+        if bool(id_recurso) != bool(id_tipo_recurso):
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "id_recurso and id_tipo_recurso go together",
                 },
                 status=400,
             )
@@ -280,14 +288,14 @@ class FindAppointmentView(LoginRequiredMixin, View):
             patient=patient,
             id_servicio=id_servicio,
             id_sucursal=id_sucursal,
-            id_recurso=id_recurso,
+            id_recurso=id_recurso or None,
             id_especialidad=id_especialidad,
             defaults={
-                "doctor_name": doctor_name,
+                "doctor_name": doctor_name or "",
                 "servicio": servicio,
                 "sucursal": sucursal,
                 "especialidad": especialidad,
-                "id_tipo_recurso": id_tipo_recurso,
+                "id_tipo_recurso": id_tipo_recurso or None,
                 "id_prestacion": id_prestacion,
                 "id_tipo_prestacion": id_tipo_prestacion,
                 "nombre_tipo_prestacion": nombre_tipo_prestacion,
@@ -398,7 +406,7 @@ class BestAppointmentListView(LoginRequiredMixin, View):
                 "id_item_plantilla",
                 "confirmed",
                 "confirmed_at",
-                "appointment_wanted__doctor_name",
+                "doctor_name",
                 "appointment_wanted__especialidad",
                 "appointment_wanted__sucursal",
                 "appointment_wanted__nombre_tipo_prestacion",
@@ -411,7 +419,7 @@ class BestAppointmentListView(LoginRequiredMixin, View):
             appointments_data.append(
                 {
                     "id": best_appointment.id,
-                    "doctor_name": appointment.doctor_name,
+                    "doctor_name": best_appointment.doctor_name,
                     "especialidad": appointment.especialidad,
                     "location": appointment.sucursal,
                     "tipo_de_turno": appointment.nombre_tipo_prestacion,
@@ -690,16 +698,16 @@ class AppointmentView(LoginRequiredMixin, View):
                 "confirmed",
                 "confirmed_id_turno",
                 "confirmed_at",
+                "id_recurso",
+                "id_tipo_recurso",
                 "patient__id_paciente",
                 "patient__id_financiador",
                 "patient__id_plan",
                 "patient__token",
                 "appointment_wanted__id_servicio",
                 "appointment_wanted__id_sucursal",
-                "appointment_wanted__id_recurso",
                 "appointment_wanted__id_especialidad",
                 "appointment_wanted__id_tipo_prestacion",
-                "appointment_wanted__id_tipo_recurso",
                 "appointment_wanted__id_prestacion",
             ),
             id=appointment_id,
@@ -721,12 +729,12 @@ class AppointmentView(LoginRequiredMixin, View):
                 "IdPaciente": int(patient.id_paciente),
                 "IdServicio": appointment.appointment_wanted.id_servicio,
                 "IdSucursal": appointment.appointment_wanted.id_sucursal,
-                "IdRecurso": appointment.appointment_wanted.id_recurso,
+                "IdRecurso": appointment.id_recurso,
                 "IdEspecialidad": appointment.appointment_wanted.id_especialidad,
                 "ControlarEdad": False,
                 "IdTipoDeTurno": appointment.appointment_wanted.id_tipo_prestacion,
                 "IdFinanciador": int(patient.id_financiador),
-                "IdTipoRecurso": appointment.appointment_wanted.id_tipo_recurso,
+                "IdTipoRecurso": appointment.id_tipo_recurso,
                 "IdPlan": int(patient.id_plan),
                 "Prestaciones": [
                     {

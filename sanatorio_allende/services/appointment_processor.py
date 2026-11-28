@@ -5,6 +5,8 @@ from typing import Any, Dict, List, Optional
 
 from django.utils import timezone
 
+from sanatorio_allende.allende_api import AllendeDoctor
+
 
 class AppointmentAction(Enum):
     """Actions to take based on appointment comparison"""
@@ -36,6 +38,7 @@ class AppointmentData:
     duracion_individual: Optional[int] = None
     id_plantilla_turno: Optional[int] = None
     id_item_plantilla: Optional[int] = None
+    doctor: Optional[AllendeDoctor] = None
 
 
 @dataclass

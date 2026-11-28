@@ -4,12 +4,16 @@ import base64
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
 HTTP_OK = 200
 HTTP_UNAUTHORIZED = 401
+
+# Allende's resource type for doctors, which the patient portal also assumes
+# when a first-appointment entry comes without one
+DOCTOR_RESOURCE_TYPE = 1
 
 TOKEN_URL = "https://miportal.sanatorioallende.com/backend/Token"
 API_URL = "https://miportal.sanatorioallende.com/backend/api/"
@@ -36,6 +40,15 @@ class CancelAppointmentResponse:
 class UserData:
     id_financiador: str
     id_plan: str
+
+
+@dataclass(frozen=True)
+class AllendeDoctor:
+    """A doctor (a "recurso" in Allende's terms) who can be booked"""
+
+    id_recurso: int
+    id_tipo_recurso: int
+    name: str
 
 
 @dataclass
@@ -239,6 +252,55 @@ class Allende:
             return None
 
         return min(appointments, key=lambda x: x["datetime"])
+
+    def find_doctor_with_earliest_appointment(
+        self, search_criteria: dict
+    ) -> Optional[AllendeDoctor]:
+        """
+        Asks for the first appointment of every doctor matching the criteria
+        (IdRecurso 0 means any doctor of the specialty) and returns the doctor
+        whose first appointment comes first.
+        """
+        response = requests.post(
+            f"{API_URL}DisponibilidadDeTurnos/ObtenerPrimerTurnoAsignableDeCadaRecursoDelServicioParaPortalWebConParticular",
+            headers={"authorization": self.auth_header},
+            json=search_criteria,
+        )
+
+        if response.status_code == HTTP_UNAUTHORIZED:
+            raise UnauthorizedException()
+
+        entries = (response.json() or {}).get("PrimerosTurnosDeCadaRecurso") or []
+        bookable: List[Tuple[datetime, dict]] = []
+        for entry in entries:
+            starts_at = self._first_appointment_start(entry)
+            if starts_at is not None:
+                bookable.append((starts_at, entry))
+        if not bookable:
+            return None
+
+        _, earliest = min(bookable, key=lambda pair: pair[0])
+        return self._doctor_of(earliest)
+
+    @staticmethod
+    def _first_appointment_start(entry: dict) -> Optional[datetime]:
+        """
+        Allende fills either Fecha/Hora or FechaPrimerTurno/HoraPrimerTurno;
+        a doctor without a time has no bookable appointment for this patient.
+        """
+        date = (entry.get("Fecha") or entry.get("FechaPrimerTurno") or "").strip()
+        time = (entry.get("Hora") or entry.get("HoraPrimerTurno") or "").strip()
+        if not date or not time:
+            return None
+        return datetime.strptime(f"{date.split('T')[0]} {time}", "%Y-%m-%d %H:%M")
+
+    @staticmethod
+    def _doctor_of(entry: dict) -> AllendeDoctor:
+        return AllendeDoctor(
+            id_recurso=entry["IdRecurso"],
+            id_tipo_recurso=entry.get("IdTipoRecurso") or DOCTOR_RESOURCE_TYPE,
+            name=(entry.get("Recurso") or entry.get("NombreRecurso") or "").strip(),
+        )
 
     def _get_appointment_dates(self, data: List[dict]) -> List[dict]:
         """Parses the appointments from the response data to get the appointment dates and additional data"""

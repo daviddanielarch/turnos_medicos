@@ -21,15 +21,15 @@ class FindAppointmentAdminForm(forms.ModelForm):
 @admin.register(FindAppointment)
 class FindAppointmentAdmin(admin.ModelAdmin):
     form = FindAppointmentAdminForm
-    list_display = ["doctor_name", "nombre_tipo_prestacion", "active"]
-    list_filter = ["doctor_name", "nombre_tipo_prestacion", "active"]
-    search_fields = ["doctor_name"]
+    list_display = ["doctor_name", "especialidad", "nombre_tipo_prestacion", "active"]
+    list_filter = ["doctor_name", "especialidad", "nombre_tipo_prestacion", "active"]
+    search_fields = ["doctor_name", "especialidad"]
     list_editable = ["active"]
 
 
 @admin.register(BestAppointmentFound)
 class BestAppointmentFoundAdmin(admin.ModelAdmin):
-    list_display = ["appointment_wanted", "datetime"]
+    list_display = ["appointment_wanted", "doctor_name", "datetime"]
     list_filter = ["appointment_wanted", "datetime"]
     search_fields = ["appointment_wanted"]
 
