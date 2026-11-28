@@ -1,8 +1,9 @@
 from datetime import datetime
-from typing import List, Optional, Tuple
+from typing import List, Optional
 
 from django.utils import timezone
 
+from sanatorio_allende.allende_api import AllendeDoctor
 from sanatorio_allende.models import (
     BestAppointmentFound,
     FindAppointment,
@@ -84,6 +85,7 @@ class BestAppointmentRepository:
         appointment_wanted: FindAppointment,
         patient: PacienteAllende,
         appointment_datetime: datetime,
+        doctor: AllendeDoctor,
         not_interested: bool = False,
         duracion_individual: Optional[int] = None,
         id_plantilla_turno: Optional[int] = None,
@@ -96,6 +98,7 @@ class BestAppointmentRepository:
             appointment_wanted: The FindAppointment object
             patient: The PacienteAllende object
             appointment_datetime: The appointment datetime
+            doctor: The doctor the appointment is with
             not_interested: Whether the patient is not interested in this appointment
             duracion_individual: Duration of the individual appointment
             id_plantilla_turno: ID of the appointment template
@@ -108,6 +111,9 @@ class BestAppointmentRepository:
             appointment_wanted=appointment_wanted,
             datetime=appointment_datetime,
             patient=patient,
+            id_recurso=doctor.id_recurso,
+            id_tipo_recurso=doctor.id_tipo_recurso,
+            doctor_name=doctor.name,
             not_interested=not_interested,
             duracion_individual=duracion_individual,
             id_plantilla_turno=id_plantilla_turno,
@@ -119,6 +125,7 @@ class BestAppointmentRepository:
         cls,
         best_appointment: BestAppointmentFound,
         new_datetime: datetime,
+        doctor: AllendeDoctor,
         duracion_individual: Optional[int] = None,
         id_plantilla_turno: Optional[int] = None,
         id_item_plantilla: Optional[int] = None,
@@ -129,6 +136,7 @@ class BestAppointmentRepository:
         Args:
             best_appointment: The BestAppointmentFound object to update
             new_datetime: The new appointment datetime
+            doctor: The doctor the new appointment is with
             duracion_individual: Duration of the individual appointment
             id_plantilla_turno: ID of the appointment template
             id_item_plantilla: ID of the template item
@@ -137,6 +145,9 @@ class BestAppointmentRepository:
             Updated BestAppointmentFound object
         """
         best_appointment.datetime = new_datetime
+        best_appointment.id_recurso = doctor.id_recurso
+        best_appointment.id_tipo_recurso = doctor.id_tipo_recurso
+        best_appointment.doctor_name = doctor.name
         if duracion_individual is not None:
             best_appointment.duracion_individual = duracion_individual
         if id_plantilla_turno is not None:
@@ -146,6 +157,9 @@ class BestAppointmentRepository:
         best_appointment.save(
             update_fields=[
                 "datetime",
+                "id_recurso",
+                "id_tipo_recurso",
+                "doctor_name",
                 "duracion_individual",
                 "id_plantilla_turno",
                 "id_item_plantilla",
@@ -168,27 +182,3 @@ class BestAppointmentRepository:
             patient=best_appointment.patient,
             datetime__lte=best_appointment.datetime,
         ).delete()
-
-    @classmethod
-    def get_or_create_best_appointment(
-        cls,
-        appointment_wanted: FindAppointment,
-        patient: PacienteAllende,
-        appointment_datetime: datetime,
-    ) -> Tuple[BestAppointmentFound, bool]:
-        """
-        Get existing BestAppointmentFound or create new one
-
-        Args:
-            appointment_wanted: The FindAppointment object
-            patient: The PacienteAllende object
-            appointment_datetime: The appointment datetime
-
-        Returns:
-            Tuple of (BestAppointmentFound object, created boolean)
-        """
-        return BestAppointmentFound.objects.get_or_create(
-            appointment_wanted=appointment_wanted,
-            patient=patient,
-            defaults={"datetime": appointment_datetime},
-        )

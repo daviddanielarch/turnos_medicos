@@ -12,15 +12,11 @@ from sanatorio_allende.services.appointment_handler import (
     AppointmentActionType,
     AppointmentHandler,
 )
+from sanatorio_allende.services.appointment_search import find_best_appointment
 from sanatorio_allende.services.auth import AllendeAuthService
 
 if TYPE_CHECKING:
     from sentry_sdk._types import MonitorConfig
-
-# Allende requires this to identify the calling system. Without it the API still
-# answers 200 with an empty result set and no validation messages, so the search
-# silently finds nothing instead of failing.
-ALLENDE_CLIENT_SYSTEM_ID = 2
 
 # Sentry alerts when the job stops checking in. Nothing else notices a job that
 # simply is not running any more, and without it no appointment is searched and
@@ -122,31 +118,10 @@ class Command(BaseCommand):
             )
 
             for appointment_to_find in appointments_to_find:
-                self.stdout.write(
-                    f"Checking appointments for {appointment_to_find.doctor_name} - {appointment_to_find.especialidad}"
-                )
+                self.stdout.write(f"Checking appointments for {appointment_to_find}")
 
-                doctor_data = {
-                    "IdPaciente": int(patient.id_paciente),
-                    "IdServicio": appointment_to_find.id_servicio,
-                    "IdSucursal": appointment_to_find.id_sucursal,
-                    "IdRecurso": appointment_to_find.id_recurso,
-                    "IdEspecialidad": appointment_to_find.id_especialidad,
-                    "IdTipoRecurso": appointment_to_find.id_tipo_recurso,
-                    "ControlarEdad": False,
-                    "IdSistemaCliente": ALLENDE_CLIENT_SYSTEM_ID,
-                    "IdFinanciador": patient.id_financiador,
-                    "IdPlan": patient.id_plan,
-                    "Prestaciones": [
-                        {
-                            "IdPrestacion": appointment_to_find.id_prestacion,
-                            "IdItemSolicitudEstudios": 0,
-                        }
-                    ],
-                }
-                # Search for new appointment
-                new_best_appointment_data = allende.search_best_date_appointment(
-                    doctor_data
+                new_best_appointment_data = find_best_appointment(
+                    allende, appointment_to_find, patient
                 )
                 result = AppointmentHandler.process_appointment(
                     appointment_to_find=appointment_to_find,

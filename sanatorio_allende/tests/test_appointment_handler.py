@@ -1,15 +1,19 @@
 import datetime
+import json
 from typing import Any
 from unittest.mock import patch
 
 import pytest
 from conftest import (
+    TEST_DOCTOR,
+    TEST_DOCTOR_FIELDS,
     TEST_DURACION_INDIVIDUAL,
     TEST_ID_ITEM_PLANTILLA,
     TEST_ID_PLANTILLA_TURNO,
 )
 from django.utils import timezone
 
+from sanatorio_allende.allende_api import AllendeDoctor
 from sanatorio_allende.models import BestAppointmentFound
 from sanatorio_allende.services.appointment_handler import (
     AppointmentActionType,
@@ -43,6 +47,7 @@ class TestAppointmentHandler:
         # Process appointment
         appointment_data = {
             "datetime": future_time,
+            "doctor": TEST_DOCTOR,
             "duracion_individual": TEST_DURACION_INDIVIDUAL,
             "id_plantilla_turno": TEST_ID_PLANTILLA_TURNO,
             "id_item_plantilla": TEST_ID_ITEM_PLANTILLA,
@@ -102,12 +107,14 @@ class TestAppointmentHandler:
         existing_appointment = BestAppointmentFound.objects.create(
             patient=patient,
             appointment_wanted=find_appointment,
+            **TEST_DOCTOR_FIELDS,
             datetime=existing_time,
         )
 
         # Process appointment (better time)
         appointment_data = {
             "datetime": better_time,
+            "doctor": TEST_DOCTOR,
             "duracion_individual": TEST_DURACION_INDIVIDUAL,
             "id_plantilla_turno": TEST_ID_PLANTILLA_TURNO,
             "id_item_plantilla": TEST_ID_ITEM_PLANTILLA,
@@ -160,12 +167,14 @@ class TestAppointmentHandler:
         existing_appointment = BestAppointmentFound.objects.create(
             patient=patient,
             appointment_wanted=find_appointment,
+            **TEST_DOCTOR_FIELDS,
             datetime=existing_time,
         )
 
         # Process appointment (worse time)
         appointment_data = {
             "datetime": worse_time,
+            "doctor": TEST_DOCTOR,
             "duracion_individual": 25,
             "id_plantilla_turno": 100,
             "id_item_plantilla": 299,
@@ -219,12 +228,14 @@ class TestAppointmentHandler:
         existing_appointment = BestAppointmentFound.objects.create(
             patient=patient,
             appointment_wanted=find_appointment,
+            **TEST_DOCTOR_FIELDS,
             datetime=existing_time,
         )
 
         # Process appointment (worse time)
         appointment_data = {
             "datetime": worse_time,
+            "doctor": TEST_DOCTOR,
             "duracion_individual": TEST_DURACION_INDIVIDUAL,
             "id_plantilla_turno": TEST_ID_PLANTILLA_TURNO,
             "id_item_plantilla": TEST_ID_ITEM_PLANTILLA,
@@ -264,12 +275,14 @@ class TestAppointmentHandler:
         existing_appointment = BestAppointmentFound.objects.create(
             patient=patient,
             appointment_wanted=find_appointment,
+            **TEST_DOCTOR_FIELDS,
             datetime=appointment_time,
         )
 
         # Process appointment (same time)
         appointment_data = {
             "datetime": appointment_time,
+            "doctor": TEST_DOCTOR,
             "duracion_individual": TEST_DURACION_INDIVIDUAL,
             "id_plantilla_turno": TEST_ID_PLANTILLA_TURNO,
             "id_item_plantilla": TEST_ID_ITEM_PLANTILLA,
@@ -309,6 +322,7 @@ class TestAppointmentHandler:
         # Process appointment outside timeframe
         appointment_data = {
             "datetime": outside_timeframe,
+            "doctor": TEST_DOCTOR,
             "duracion_individual": TEST_DURACION_INDIVIDUAL,
             "id_plantilla_turno": TEST_ID_PLANTILLA_TURNO,
             "id_item_plantilla": TEST_ID_ITEM_PLANTILLA,
@@ -349,6 +363,7 @@ class TestAppointmentHandler:
         existing_appointment = BestAppointmentFound.objects.create(
             patient=patient,
             appointment_wanted=find_appointment,
+            **TEST_DOCTOR_FIELDS,
             datetime=existing_time,
         )
 
@@ -356,6 +371,7 @@ class TestAppointmentHandler:
         not_interested_appointment = BestAppointmentFound.objects.create(
             patient=patient,
             appointment_wanted=find_appointment,
+            **TEST_DOCTOR_FIELDS,
             datetime=not_interested_time,
             not_interested=True,
         )
@@ -363,6 +379,7 @@ class TestAppointmentHandler:
         # Process appointment matching not_interested time
         appointment_data = {
             "datetime": not_interested_time,
+            "doctor": TEST_DOCTOR,
             "duracion_individual": TEST_DURACION_INDIVIDUAL,
             "id_plantilla_turno": TEST_ID_PLANTILLA_TURNO,
             "id_item_plantilla": TEST_ID_ITEM_PLANTILLA,
@@ -402,6 +419,7 @@ class TestAppointmentHandler:
         existing_appointment = BestAppointmentFound.objects.create(
             patient=patient,
             appointment_wanted=find_appointment,
+            **TEST_DOCTOR_FIELDS,
             datetime=existing_time,
         )
 
@@ -409,12 +427,14 @@ class TestAppointmentHandler:
         not_interested_1 = BestAppointmentFound.objects.create(
             patient=patient,
             appointment_wanted=find_appointment,
+            **TEST_DOCTOR_FIELDS,
             datetime=not_interested_time_1,
             not_interested=True,
         )
         not_interested_2 = BestAppointmentFound.objects.create(
             patient=patient,
             appointment_wanted=find_appointment,
+            **TEST_DOCTOR_FIELDS,
             datetime=not_interested_time_2,
             not_interested=True,
         )
@@ -422,6 +442,7 @@ class TestAppointmentHandler:
         # Process appointment matching one of the not_interested times
         appointment_data = {
             "datetime": not_interested_time_1,
+            "doctor": TEST_DOCTOR,
             "duracion_individual": TEST_DURACION_INDIVIDUAL,
             "id_plantilla_turno": TEST_ID_PLANTILLA_TURNO,
             "id_item_plantilla": TEST_ID_ITEM_PLANTILLA,
@@ -498,6 +519,7 @@ class TestAppointmentHandler:
         # Process appointment with additional data
         appointment_data = {
             "datetime": future_time,
+            "doctor": TEST_DOCTOR,
             "duracion_individual": TEST_DURACION_INDIVIDUAL,
             "id_plantilla_turno": TEST_ID_PLANTILLA_TURNO,
             "id_item_plantilla": TEST_ID_ITEM_PLANTILLA,
@@ -555,6 +577,7 @@ class TestAppointmentHandler:
         # Process appointment without device registration
         appointment_data = {
             "datetime": future_time,
+            "doctor": TEST_DOCTOR,
             "duracion_individual": TEST_DURACION_INDIVIDUAL,
             "id_plantilla_turno": TEST_ID_PLANTILLA_TURNO,
             "id_item_plantilla": TEST_ID_ITEM_PLANTILLA,
@@ -607,12 +630,14 @@ class TestAppointmentHandler:
         existing_appointment = BestAppointmentFound.objects.create(
             patient=patient,
             appointment_wanted=find_appointment,
+            **TEST_DOCTOR_FIELDS,
             datetime=existing_time,
         )
 
         # Process appointment (better time within 2 weeks timeframe)
         appointment_data = {
             "datetime": better_time,
+            "doctor": TEST_DOCTOR,
             "duracion_individual": TEST_DURACION_INDIVIDUAL,
             "id_plantilla_turno": TEST_ID_PLANTILLA_TURNO,
             "id_item_plantilla": TEST_ID_ITEM_PLANTILLA,
@@ -653,3 +678,106 @@ class TestAppointmentHandler:
         assert result.action == AppointmentActionType.SKIPPED
         assert result.notification_sent is False
         assert "No new appointment found" in result.message
+
+
+class TestSpecialtySearchAppointments:
+    """For a specialty search the appointment carries whichever doctor has it"""
+
+    TRAUMATOLOGIST = AllendeDoctor(
+        id_recurso=777, id_tipo_recurso=1, name="DRA. TRAUMA"
+    )
+    OTHER_TRAUMATOLOGIST = AllendeDoctor(
+        id_recurso=888, id_tipo_recurso=1, name="DR. HUESO"
+    )
+
+    @pytest.mark.django_db
+    @patch("sanatorio_allende.services.push_notifications.requests.post")
+    def test_notification_names_the_doctor_who_has_the_appointment(
+        self,
+        mock_post: Any,
+        specialty_find_appointment: Any,
+        patient: Any,
+        user: Any,
+        device_registration: Any,
+    ) -> None:
+        mock_post.return_value.status_code = 200
+        mock_post.return_value.json.return_value = [{"status": "ok"}]
+
+        AppointmentHandler.process_appointment(
+            appointment_to_find=specialty_find_appointment,
+            patient=patient,
+            user=user,
+            new_appointment_data={
+                "datetime": timezone.now() + datetime.timedelta(days=5),
+                "doctor": self.TRAUMATOLOGIST,
+            },
+        )
+
+        notification = json.loads(mock_post.call_args[1]["data"])[0]
+        assert "DRA. TRAUMA" in notification["title"]
+        assert "TRAUMATOLOGIA" in notification["body"]
+
+    @pytest.mark.django_db
+    @patch("sanatorio_allende.services.push_notifications.requests.post")
+    def test_better_appointment_with_another_doctor_replaces_the_doctor(
+        self,
+        mock_post: Any,
+        specialty_find_appointment: Any,
+        patient: Any,
+        user: Any,
+    ) -> None:
+        now = timezone.now()
+        existing = BestAppointmentFound.objects.create(
+            appointment_wanted=specialty_find_appointment,
+            patient=patient,
+            datetime=now + datetime.timedelta(days=10),
+            id_recurso=self.TRAUMATOLOGIST.id_recurso,
+            id_tipo_recurso=self.TRAUMATOLOGIST.id_tipo_recurso,
+            doctor_name=self.TRAUMATOLOGIST.name,
+        )
+
+        result = AppointmentHandler.process_appointment(
+            appointment_to_find=specialty_find_appointment,
+            patient=patient,
+            user=user,
+            new_appointment_data={
+                "datetime": now + datetime.timedelta(days=2),
+                "doctor": self.OTHER_TRAUMATOLOGIST,
+            },
+        )
+
+        assert result.action == AppointmentActionType.UPDATED
+        existing.refresh_from_db()
+        assert existing.id_recurso == 888
+        assert existing.doctor_name == "DR. HUESO"
+
+    @pytest.mark.django_db
+    @patch("sanatorio_allende.services.push_notifications.requests.post")
+    def test_lost_appointment_notification_names_the_doctor_who_had_it(
+        self,
+        mock_post: Any,
+        specialty_find_appointment: Any,
+        patient: Any,
+        user: Any,
+        device_registration: Any,
+    ) -> None:
+        mock_post.return_value.status_code = 200
+        mock_post.return_value.json.return_value = [{"status": "ok"}]
+        BestAppointmentFound.objects.create(
+            appointment_wanted=specialty_find_appointment,
+            patient=patient,
+            datetime=timezone.now() + datetime.timedelta(days=10),
+            id_recurso=self.TRAUMATOLOGIST.id_recurso,
+            id_tipo_recurso=self.TRAUMATOLOGIST.id_tipo_recurso,
+            doctor_name=self.TRAUMATOLOGIST.name,
+        )
+
+        AppointmentHandler.process_appointment(
+            appointment_to_find=specialty_find_appointment,
+            patient=patient,
+            user=user,
+            new_appointment_data=None,
+        )
+
+        notification = json.loads(mock_post.call_args[1]["data"])[0]
+        assert "DRA. TRAUMA" in notification["title"]

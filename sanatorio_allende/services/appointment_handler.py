@@ -115,9 +115,18 @@ class AppointmentHandler:
             new_appointment_datetime, current_best_datetime, not_interested_datetimes
         )
 
+        # For a specialty search the doctor is whoever has the appointment, and
+        # for a lost appointment whoever had it
+        doctor = new_appointment_data.get("doctor")
+        if doctor is not None:
+            doctor_name = doctor.name
+        else:
+            assert best_appointment_so_far is not None
+            doctor_name = best_appointment_so_far.doctor_name
+
         # Create appointment data for notifications and processing
         complete_appointment_data = AppointmentData(
-            doctor_name=appointment_to_find.doctor_name,
+            doctor_name=doctor_name,
             especialidad_name=appointment_to_find.especialidad,
             tipo_de_turno_name=appointment_to_find.nombre_tipo_prestacion,
             patient_dni=patient.docid,
@@ -126,6 +135,7 @@ class AppointmentHandler:
             duracion_individual=new_appointment_data.get("duracion_individual"),
             id_plantilla_turno=new_appointment_data.get("id_plantilla_turno"),
             id_item_plantilla=new_appointment_data.get("id_item_plantilla"),
+            doctor=doctor,
         )
 
         result = cls._handle_action(
@@ -151,11 +161,13 @@ class AppointmentHandler:
 
         if comparison_result.action == AppointmentAction.CREATE_NEW:
             assert isinstance(comparison_result.new_datetime, datetime)
+            assert appointment_data.doctor is not None
 
             BestAppointmentRepository.create_best_appointment(
                 appointment_to_find,
                 patient,
                 comparison_result.new_datetime,
+                doctor=appointment_data.doctor,
                 duracion_individual=appointment_data.duracion_individual,
                 id_plantilla_turno=appointment_data.id_plantilla_turno,
                 id_item_plantilla=appointment_data.id_item_plantilla,
@@ -163,11 +175,12 @@ class AppointmentHandler:
 
             result = AppointmentProcessingResult(
                 action=AppointmentActionType.CREATED,
-                message=f"New best appointment found for {appointment_to_find.doctor_name} - {appointment_to_find.nombre_tipo_prestacion}: {comparison_result.new_datetime}",
+                message=f"New best appointment found for {appointment_data.doctor_name} - {appointment_to_find.nombre_tipo_prestacion}: {comparison_result.new_datetime}",
             )
 
         elif comparison_result.action == AppointmentAction.UPDATE_EXISTING:
             assert isinstance(comparison_result.new_datetime, datetime)
+            assert appointment_data.doctor is not None
             best_appointment_so_far = (
                 BestAppointmentRepository.get_current_best_appointment(
                     appointment_to_find, patient
@@ -178,6 +191,7 @@ class AppointmentHandler:
             BestAppointmentRepository.update_best_appointment(
                 best_appointment_so_far,
                 comparison_result.new_datetime,
+                doctor=appointment_data.doctor,
                 duracion_individual=appointment_data.duracion_individual,
                 id_plantilla_turno=appointment_data.id_plantilla_turno,
                 id_item_plantilla=appointment_data.id_item_plantilla,
@@ -185,7 +199,7 @@ class AppointmentHandler:
 
             result = AppointmentProcessingResult(
                 action=AppointmentActionType.UPDATED,
-                message=f"Better appointment found for {appointment_to_find.doctor_name} - {appointment_to_find.nombre_tipo_prestacion}: {comparison_result.new_datetime}",
+                message=f"Better appointment found for {appointment_data.doctor_name} - {appointment_to_find.nombre_tipo_prestacion}: {comparison_result.new_datetime}",
             )
 
         elif comparison_result.action == AppointmentAction.REMOVE_EXISTING:
@@ -201,7 +215,7 @@ class AppointmentHandler:
             )
             result = AppointmentProcessingResult(
                 action=AppointmentActionType.REMOVED,
-                message=f"Removed worse appointments for {appointment_to_find.doctor_name} - {appointment_to_find.nombre_tipo_prestacion}: {comparison_result.previous_datetime}",
+                message=f"Removed worse appointments for {appointment_data.doctor_name} - {appointment_to_find.nombre_tipo_prestacion}: {comparison_result.previous_datetime}",
             )
 
         else:  # DO_NOTHING

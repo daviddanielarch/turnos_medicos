@@ -5,21 +5,21 @@ import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, TextInput, TouchableOpacity, View } from "react-native";
-import apiService from "../services/apiService";
+import apiService, { Doctor, Specialty } from "../services/apiService";
 import { showAlert } from "@/src/utils/alert";
 
-interface Doctor {
-    IdRecurso: number;
-    IdTipoRecurso: number;
-    NumeroMatricula: number;
-    Nombre: string;
-    IdEspecialidad: number;
-    Especialidad: string;
-    IdServicio: number;
-    Servicio: string;
-    IdSucursal: number;
-    Sucursal: string;
-}
+// What the patient picks from the search: one doctor, or a whole specialty to
+// be told about appointments with any of its doctors
+type SearchSelection = Doctor | Specialty;
+
+const isDoctor = (selection: SearchSelection): selection is Doctor => "IdRecurso" in selection;
+
+// Case and accent insensitive, so "traumatologia" finds "TRAUMATOLOGÍA"
+const normalize = (text: string) =>
+    text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+const specialtiesMatching = (specialties: Specialty[], searchTerm: string) =>
+    specialties.filter((specialty) => normalize(specialty.Especialidad).includes(normalize(searchTerm)));
 
 interface ServiceOption {
     id: string;
@@ -42,13 +42,14 @@ const TIMEFRAME_OPTIONS: TimeframeOption[] = [
 
 export default function Search() {
     const [searchText, setSearchText] = useState("");
-    const [selectedDoctor, setSelectedDoctor] = useState<Doctor | null>(null);
+    const [selected, setSelected] = useState<SearchSelection | null>(null);
     const [selectedService, setSelectedService] = useState<ServiceOption | null>(null);
     const [selectedTimeframe, setSelectedTimeframe] = useState<TimeframeOption>(TIMEFRAME_OPTIONS[0]);
     const [showDropdown, setShowDropdown] = useState(false);
     const [showServiceDropdown, setShowServiceDropdown] = useState(false);
     const [showTimeframeDropdown, setShowTimeframeDropdown] = useState(false);
     const [filteredDoctors, setFilteredDoctors] = useState<Doctor[]>([]);
+    const [filteredSpecialties, setFilteredSpecialties] = useState<Specialty[]>([]);
     const [serviceOptions, setServiceOptions] = useState<ServiceOption[]>([]);
     const [loading, setLoading] = useState(false);
     const [loadingServices, setLoadingServices] = useState(false);
@@ -72,7 +73,7 @@ export default function Search() {
     }, [cleanup]);
 
 
-    const fetchAppointmentTypes = async (doctor: Doctor) => {
+    const fetchAppointmentTypes = async (selection: SearchSelection) => {
         if (!selectedPatient) {
             showAlert('Error', 'No patient selected. Please select a patient first.');
             return;
@@ -82,9 +83,9 @@ export default function Search() {
         try {
             const response = await apiService.getAppointmentTypes(
                 selectedPatient.id,
-                doctor.IdEspecialidad.toString(),
-                doctor.IdServicio.toString(),
-                doctor.IdSucursal.toString()
+                selection.IdEspecialidad.toString(),
+                selection.IdServicio.toString(),
+                selection.IdSucursal.toString()
             );
 
             if (response.success && response.data) {
@@ -105,6 +106,12 @@ export default function Search() {
         } finally {
             setLoadingServices(false);
         }
+    };
+
+    const clearResults = () => {
+        setFilteredDoctors([]);
+        setFilteredSpecialties([]);
+        setShowDropdown(false);
     };
 
     const performSearch = useCallback(async (searchTerm: string) => {
@@ -128,17 +135,12 @@ export default function Search() {
             if (response.success && response.data) {
                 const doctorsData = response.data.doctors;
 
-                if (doctorsData && doctorsData.Profesionales) {
-                    setFilteredDoctors(doctorsData.Profesionales);
-                    setShowDropdown(true);
-                } else {
-                    setFilteredDoctors([]);
-                    setShowDropdown(false);
-                }
+                setFilteredSpecialties(specialtiesMatching(doctorsData?.Especialidades ?? [], searchTerm));
+                setFilteredDoctors(doctorsData?.Profesionales ?? []);
+                setShowDropdown(true);
             } else {
                 console.error('Failed to search doctors:', response.error);
-                setFilteredDoctors([]);
-                setShowDropdown(false);
+                clearResults();
             }
         } catch (error) {
             // Don't show error if request was aborted
@@ -147,8 +149,7 @@ export default function Search() {
                 return;
             }
             console.error('Error searching doctors:', error);
-            setFilteredDoctors([]);
-            setShowDropdown(false);
+            clearResults();
         } finally {
             setLoading(false);
         }
@@ -157,17 +158,9 @@ export default function Search() {
     const handleSearch = useCallback((text: string) => {
         setSearchText(text);
 
-        // Clear results if text is empty
-        if (text.trim() === "") {
-            setFilteredDoctors([]);
-            setShowDropdown(false);
-            return;
-        }
-
         // Only trigger search after 4 characters
         if (text.trim().length < 4) {
-            setFilteredDoctors([]);
-            setShowDropdown(false);
+            clearResults();
             return;
         }
 
@@ -182,13 +175,12 @@ export default function Search() {
         }, 300);
     }, [performSearch]);
 
-    const selectDoctor = (doctor: Doctor) => {
-        setSelectedDoctor(doctor);
-        setSearchText(doctor.Nombre);
-        setFilteredDoctors([]);
-        setShowDropdown(false);
+    const select = (selection: SearchSelection) => {
+        setSelected(selection);
+        setSearchText(isDoctor(selection) ? selection.Nombre : selection.Especialidad);
+        clearResults();
         setSelectedService(null);
-        fetchAppointmentTypes(doctor);
+        fetchAppointmentTypes(selection);
     };
 
     const selectService = (service: ServiceOption) => {
@@ -202,16 +194,16 @@ export default function Search() {
     };
 
     const clearSelection = () => {
-        setSelectedDoctor(null);
+        setSelected(null);
         setSelectedService(null);
         setSelectedTimeframe(TIMEFRAME_OPTIONS[0]);
         setSearchText("");
-        setFilteredDoctors([]);
+        clearResults();
         setServiceOptions([]);
     };
 
     const handleAdd = async () => {
-        if (selectedDoctor && selectedService) {
+        if (selected && selectedService) {
             if (!selectedPatient) {
                 showAlert('Error', 'No patient selected. Please select a patient first.');
                 return;
@@ -224,20 +216,22 @@ export default function Search() {
 
             try {
                 const response = await apiService.createFindAppointment({
-                    id_servicio: selectedDoctor.IdServicio,
-                    id_sucursal: selectedDoctor.IdSucursal,
-                    id_recurso: selectedDoctor.IdRecurso,
-                    id_especialidad: selectedDoctor.IdEspecialidad,
-                    id_tipo_recurso: selectedDoctor.IdTipoRecurso,
+                    id_servicio: selected.IdServicio,
+                    id_sucursal: selected.IdSucursal,
+                    id_especialidad: selected.IdEspecialidad,
                     id_prestacion: parseInt(selectedService.id),
                     id_tipo_prestacion: selectedService.IdTipoPrestacion,
                     nombre_tipo_prestacion: selectedService.Nombre,
                     patient_id: selectedPatient.id,
-                    doctor_name: selectedDoctor.Nombre,
-                    servicio: selectedDoctor.Servicio,
-                    sucursal: selectedDoctor.Sucursal,
-                    especialidad: selectedDoctor.Especialidad,
-                    desired_timeframe: selectedTimeframe.value
+                    servicio: selected.Servicio,
+                    sucursal: selected.Sucursal,
+                    especialidad: selected.Especialidad,
+                    desired_timeframe: selectedTimeframe.value,
+                    ...(isDoctor(selected) && {
+                        id_recurso: selected.IdRecurso,
+                        id_tipo_recurso: selected.IdTipoRecurso,
+                        doctor_name: selected.Nombre,
+                    }),
                 });
 
                 if (response.success) {
@@ -297,7 +291,7 @@ export default function Search() {
                         onChangeText={handleSearch}
                         onFocus={() => {
                             // Only show dropdown if there are results or if user is typing
-                            if (filteredDoctors.length > 0 || searchText.trim().length >= 4) {
+                            if (searchText.trim().length >= 4) {
                                 setShowDropdown(true);
                             }
                         }}
@@ -332,7 +326,7 @@ export default function Search() {
                 )}
 
                 {/* Search Results Dropdown */}
-                {showDropdown && filteredDoctors.length > 0 && !loading && (
+                {showDropdown && (filteredSpecialties.length > 0 || filteredDoctors.length > 0) && !loading && (
                     <View style={{
                         backgroundColor: 'white',
                         borderRadius: 16,
@@ -347,6 +341,39 @@ export default function Search() {
                         borderColor: '#e5e7eb',
                     }}>
                         <ScrollView showsVerticalScrollIndicator={false}>
+                            {filteredSpecialties.map((specialty) => (
+                                <TouchableOpacity
+                                    key={`especialidad-${specialty.IdEspecialidad}-${specialty.IdServicio}-${specialty.IdSucursal}`}
+                                    style={{
+                                        paddingVertical: 16,
+                                        paddingHorizontal: 20,
+                                        borderBottomWidth: 1,
+                                        borderBottomColor: '#f3f4f6',
+                                    }}
+                                    onPress={() => select(specialty)}
+                                >
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                                        <View style={{ flex: 1 }}>
+                                            <Text style={{ fontSize: 16, fontWeight: '600', color: '#111827', marginBottom: 4 }}>
+                                                {specialty.Especialidad}
+                                            </Text>
+                                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                                <Ionicons name="people-outline" size={14} color="#6b7280" style={{ marginRight: 4 }} />
+                                                <Text style={{ fontSize: 14, color: '#6b7280' }}>
+                                                    Especialidad · cualquier profesional
+                                                </Text>
+                                            </View>
+                                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                                <Ionicons name="location" size={14} color="#6b7280" style={{ marginRight: 4 }} />
+                                                <Text style={{ fontSize: 14, color: '#6b7280' }}>
+                                                    {specialty.Sucursal}
+                                                </Text>
+                                            </View>
+                                        </View>
+                                        <Ionicons name="chevron-forward" size={16} color="#6b7280" />
+                                    </View>
+                                </TouchableOpacity>
+                            ))}
                             {filteredDoctors.map((doctor, index) => (
                                 <TouchableOpacity
                                     key={`${doctor.IdRecurso}-${doctor.IdEspecialidad}-${doctor.IdServicio}-${doctor.IdSucursal}`}
@@ -356,7 +383,7 @@ export default function Search() {
                                         borderBottomWidth: index === filteredDoctors.length - 1 ? 0 : 1,
                                         borderBottomColor: '#f3f4f6',
                                     }}
-                                    onPress={() => selectDoctor(doctor)}
+                                    onPress={() => select(doctor)}
                                 >
                                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                                         <View style={{ flex: 1 }}>
@@ -385,7 +412,7 @@ export default function Search() {
                 )}
 
                 {/* No Results Message */}
-                {showDropdown && filteredDoctors.length === 0 && searchText.trim().length >= 4 && !loading && (
+                {showDropdown && filteredSpecialties.length === 0 && filteredDoctors.length === 0 && searchText.trim().length >= 4 && !loading && (
                     <View style={{
                         backgroundColor: 'white',
                         borderRadius: 16,
@@ -409,7 +436,7 @@ export default function Search() {
                 )}
 
                 {/* Selected Item Display */}
-                {selectedDoctor && (
+                {selected && (
                     <View style={{
                         backgroundColor: 'white',
                         borderRadius: 16,
@@ -426,7 +453,7 @@ export default function Search() {
                         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 16 }}>
                             <Ionicons name="checkmark-circle" size={24} color={COLORS.PRIMARY} style={{ marginRight: 8 }} />
                             <Text style={{ fontSize: 20, fontWeight: '700', color: '#111827' }}>
-                                Medico seleccionado
+                                {isDoctor(selected) ? 'Medico seleccionado' : 'Especialidad seleccionada'}
                             </Text>
                         </View>
                         <View style={{
@@ -436,24 +463,24 @@ export default function Search() {
                             marginBottom: 16,
                         }}>
                             <Text style={{ fontSize: 18, fontWeight: '600', color: '#111827', marginBottom: 6 }}>
-                                {selectedDoctor.Nombre}
+                                {isDoctor(selected) ? selected.Nombre : 'Cualquier profesional'}
                             </Text>
                             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                 <Ionicons name="star-outline" size={14} color="#6b7280" style={{ marginRight: 4 }} />
                                 <Text style={{ fontSize: 14, color: '#6b7280' }}>
-                                    {selectedDoctor.Especialidad}
+                                    {selected.Especialidad}
                                 </Text>
                             </View>
                             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                 <Ionicons name="medical" size={14} color="#6b7280" style={{ marginRight: 4 }} />
                                 <Text style={{ fontSize: 14, color: '#6b7280' }}>
-                                    {selectedDoctor.Servicio}
+                                    {selected.Servicio}
                                 </Text>
                             </View>
                             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                 <Ionicons name="location" size={16} color="#6b7280" style={{ marginRight: 6 }} />
                                 <Text style={{ fontSize: 15, color: '#6b7280' }}>
-                                    {selectedDoctor.Sucursal}
+                                    {selected.Sucursal}
                                 </Text>
                             </View>
                         </View>

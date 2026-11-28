@@ -1,3 +1,4 @@
+import datetime
 import json
 from typing import Any, Dict, Iterator, List
 from unittest.mock import patch
@@ -5,7 +6,10 @@ from unittest.mock import patch
 import pytest
 import sentry_sdk
 from conftest import (
+    TEST_DURACION_INDIVIDUAL,
     TEST_ESPECIALIDAD_ID,
+    TEST_ID_ITEM_PLANTILLA,
+    TEST_ID_PLANTILLA_TURNO,
     TEST_FINANCIADOR_ID,
     TEST_PATIENT_ID,
     TEST_PLAN_ID,
@@ -17,12 +21,13 @@ from conftest import (
 )
 from django.conf import settings
 from django.core.management import call_command
+from django.utils import timezone
 from sentry_sdk.envelope import Envelope
 from sentry_sdk.transport import Transport
 
-from sanatorio_allende.management.commands.find_appointments import (
-    ALLENDE_CLIENT_SYSTEM_ID,
-)
+from sanatorio_allende.allende_api import AllendeDoctor
+from sanatorio_allende.services.appointment_search import ALLENDE_CLIENT_SYSTEM_ID
+from sanatorio_allende.models import BestAppointmentFound
 
 RAILWAY_CRON_CONFIG = settings.BASE_DIR / "terraform" / "configs" / "buscar_turnos.json"
 
@@ -138,6 +143,107 @@ class TestFindAppointmentsCommand:
         call_command("find_appointments")
 
         mock_allende.return_value.search_best_date_appointment.assert_not_called()
+
+
+class TestSpecialtySearch:
+    """A search without a doctor looks for the earliest appointment of any doctor"""
+
+    SPECIALTY_DOCTOR = AllendeDoctor(
+        id_recurso=777, id_tipo_recurso=1, name="DRA. TRAUMA"
+    )
+
+    @pytest.mark.django_db
+    @patch("sanatorio_allende.management.commands.find_appointments.Allende")
+    @patch("sanatorio_allende.management.commands.find_appointments.AllendeAuthService")
+    def test_books_against_the_doctor_with_the_earliest_appointment(
+        self,
+        mock_auth_service: Any,
+        mock_allende: Any,
+        specialty_find_appointment: Any,
+        patient: Any,
+    ) -> None:
+        allende = mock_allende.return_value
+        allende.find_doctor_with_earliest_appointment.return_value = (
+            self.SPECIALTY_DOCTOR
+        )
+        slot_datetime = timezone.now() + datetime.timedelta(days=3)
+        allende.search_best_date_appointment.return_value = {
+            "datetime": slot_datetime,
+            "duracion_individual": TEST_DURACION_INDIVIDUAL,
+            "id_plantilla_turno": TEST_ID_PLANTILLA_TURNO,
+            "id_item_plantilla": TEST_ID_ITEM_PLANTILLA,
+        }
+
+        call_command("find_appointments")
+
+        specialty_criteria = allende.find_doctor_with_earliest_appointment.call_args[0][
+            0
+        ]
+        assert specialty_criteria["IdRecurso"] == 0
+        assert specialty_criteria["IdTipoRecurso"] == 0
+        assert specialty_criteria["IdEspecialidad"] == TEST_ESPECIALIDAD_ID
+        assert specialty_criteria["IdServicio"] == TEST_SERVICIO_ID
+        assert specialty_criteria["IdSucursal"] == TEST_SUCURSAL_ID
+        assert specialty_criteria["IdSistemaCliente"] == ALLENDE_CLIENT_SYSTEM_ID
+
+        doctor_criteria = allende.search_best_date_appointment.call_args[0][0]
+        assert doctor_criteria == {
+            **specialty_criteria,
+            "IdRecurso": 777,
+            "IdTipoRecurso": 1,
+        }
+
+        found = BestAppointmentFound.objects.get(
+            appointment_wanted=specialty_find_appointment
+        )
+        assert found.datetime == slot_datetime
+        assert found.id_recurso == 777
+        assert found.id_tipo_recurso == 1
+        assert found.doctor_name == "DRA. TRAUMA"
+        assert found.id_plantilla_turno == TEST_ID_PLANTILLA_TURNO
+
+    @pytest.mark.django_db
+    @patch("sanatorio_allende.management.commands.find_appointments.Allende")
+    @patch("sanatorio_allende.management.commands.find_appointments.AllendeAuthService")
+    def test_nothing_found_when_no_doctor_of_the_specialty_has_appointments(
+        self,
+        mock_auth_service: Any,
+        mock_allende: Any,
+        specialty_find_appointment: Any,
+        patient: Any,
+    ) -> None:
+        allende = mock_allende.return_value
+        allende.find_doctor_with_earliest_appointment.return_value = None
+
+        call_command("find_appointments")
+
+        allende.search_best_date_appointment.assert_not_called()
+        assert not BestAppointmentFound.objects.filter(
+            appointment_wanted=specialty_find_appointment
+        ).exists()
+
+    @pytest.mark.django_db
+    @patch("sanatorio_allende.management.commands.find_appointments.Allende")
+    @patch("sanatorio_allende.management.commands.find_appointments.AllendeAuthService")
+    def test_doctor_search_keeps_the_chosen_doctor_on_the_appointment(
+        self,
+        mock_auth_service: Any,
+        mock_allende: Any,
+        find_appointment: Any,
+        patient: Any,
+    ) -> None:
+        allende = mock_allende.return_value
+        allende.search_best_date_appointment.return_value = {
+            "datetime": timezone.now() + datetime.timedelta(days=3),
+        }
+
+        call_command("find_appointments")
+
+        allende.find_doctor_with_earliest_appointment.assert_not_called()
+        found = BestAppointmentFound.objects.get(appointment_wanted=find_appointment)
+        assert found.id_recurso == TEST_RECURSO_ID
+        assert found.id_tipo_recurso == TEST_TIPO_RECURSO_ID
+        assert found.doctor_name == find_appointment.doctor_name
 
 
 class TestFindAppointmentsMonitor:
