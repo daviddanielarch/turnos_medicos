@@ -4,6 +4,7 @@ import requests
 from django.conf import settings
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.models import User
+from django.db import transaction
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.utils import timezone
@@ -194,6 +195,10 @@ class FindAppointmentView(LoginRequiredMixin, View):
             "nombre_tipo_prestacion",
             "id_recurso",
             "id_tipo_prestacion",
+            "id_prestacion",
+            "id_especialidad",
+            "id_servicio",
+            "id_sucursal",
             "desired_timeframe",
         )
 
@@ -210,6 +215,11 @@ class FindAppointmentView(LoginRequiredMixin, View):
                     "doctor_id": appointment.id_recurso,
                     "tipo_de_turno_id": appointment.id_tipo_prestacion,
                     "desired_timeframe": appointment.desired_timeframe,
+                    # What the edit form needs to offer the other appointment types
+                    "id_prestacion": appointment.id_prestacion,
+                    "id_especialidad": appointment.id_especialidad,
+                    "id_servicio": appointment.id_servicio,
+                    "id_sucursal": appointment.id_sucursal,
                 }
             )
 
@@ -321,7 +331,7 @@ class FindAppointmentView(LoginRequiredMixin, View):
         )
 
     def patch(self, request: HttpRequest) -> JsonResponse:
-        """Update the active status of a FindAppointment"""
+        """Turn a FindAppointment on or off, or change its appointment type or timeframe"""
         assert isinstance(request.user, User)
 
         try:
@@ -332,13 +342,16 @@ class FindAppointmentView(LoginRequiredMixin, View):
                 status=400,
             )
         appointment_id = data.get("appointment_id")
-        active = data.get("active")
+        try:
+            changes = find_appointment_changes(data)
+        except ValueError as e:
+            return JsonResponse({"success": False, "error": str(e)}, status=400)
 
-        if appointment_id is None or active is None:
+        if appointment_id is None or not changes:
             return JsonResponse(
                 {
                     "success": False,
-                    "error": "appointment_id and active parameters are required",
+                    "error": "appointment_id and at least one of active, desired_timeframe or the appointment type are required",
                 },
                 status=400,
             )
@@ -346,7 +359,7 @@ class FindAppointmentView(LoginRequiredMixin, View):
         # Optimized: Use select_related to fetch patient and user in one query
         appointment = get_object_or_404(
             FindAppointment.objects.select_related("patient__user").only(
-                "id", "patient__id", "patient__user__id"
+                "id", "id_prestacion", "patient__id", "patient__user__id"
             ),
             id=appointment_id,
         )
@@ -359,15 +372,61 @@ class FindAppointmentView(LoginRequiredMixin, View):
                 },
                 status=401,
             )
-        appointment.active = active
-        appointment.save(update_fields=["active"])
 
-        return JsonResponse(
-            {
-                "success": True,
-                "message": f'Appointment status updated to {"active" if active else "inactive"}',
-            }
+        appointment_type_changed = (
+            changes.get("id_prestacion", appointment.id_prestacion)
+            != appointment.id_prestacion
         )
+        for field, value in changes.items():
+            setattr(appointment, field, value)
+        with transaction.atomic():
+            appointment.save(update_fields=list(changes))
+            if appointment_type_changed:
+                # Found for the old appointment type, so no longer what is wanted.
+                # Booked ones stay: they are real at Allende and can be cancelled.
+                BestAppointmentFound.objects.filter(
+                    appointment_wanted=appointment, confirmed=False
+                ).delete()
+
+        if "active" in changes:
+            message = f'Appointment status updated to {"active" if changes["active"] else "inactive"}'
+        else:
+            message = "Appointment updated successfully"
+        return JsonResponse({"success": True, "message": message})
+
+
+APPOINTMENT_TYPE_FIELDS = (
+    "id_prestacion",
+    "id_tipo_prestacion",
+    "nombre_tipo_prestacion",
+)
+
+
+def find_appointment_changes(data: dict) -> dict:
+    """
+    The FindAppointment fields a PATCH body changes. The appointment type is
+    three fields that only make sense together.
+    """
+    changes = {}
+    if data.get("active") is not None:
+        changes["active"] = data["active"]
+
+    timeframe = data.get("desired_timeframe")
+    if timeframe is not None:
+        if timeframe not in FindAppointment.DESIRED_TIMEFRAMES:
+            raise ValueError(
+                f"desired_timeframe must be one of {', '.join(FindAppointment.DESIRED_TIMEFRAMES)}"
+            )
+        changes["desired_timeframe"] = timeframe
+
+    appointment_type = {
+        field: data[field] for field in APPOINTMENT_TYPE_FIELDS if data.get(field)
+    }
+    if appointment_type and len(appointment_type) != len(APPOINTMENT_TYPE_FIELDS):
+        raise ValueError(f"{', '.join(APPOINTMENT_TYPE_FIELDS)} go together")
+    changes.update(appointment_type)
+
+    return changes
 
 
 @method_decorator(csrf_exempt, name="dispatch")
