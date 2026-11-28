@@ -167,6 +167,58 @@ class TestFindDoctorWithEarliestAppointment:
         assert doctor is not None
         assert doctor.name == "HAS TIME"
 
+    @patch("sanatorio_allende.allende_api.requests.post")
+    def test_reads_the_response_allende_actually_sends(self, mock_post: Any) -> None:
+        """
+        Shape seen from the real API: doctors without appointments come with a
+        0001-01-01 date and an empty time, and some dates carry a -03:00 offset.
+        """
+        no_appointment = {
+            "IdRecurso": 33548,
+            "IdTipoRecurso": 1,
+            "Recurso": "SIN TURNO",
+            "IdSucursal": 0,
+            "Fecha": "0001-01-01T00:00:00",
+            "Hora": "",
+            "Atiende": True,
+            "IdPlantillaTurno": 0,
+            "IdItemDePlantilla": 0,
+            "DuracionIndividual": 0,
+        }
+        mock_post.return_value = make_response(
+            200,
+            {
+                "MensajesValidacion": [],
+                "PrimerosTurnosDeCadaRecurso": [
+                    no_appointment,
+                    {
+                        "IdRecurso": 30471,
+                        "IdTipoRecurso": 1,
+                        "Recurso": "CON OFFSET",
+                        "IdSucursal": 1,
+                        "Fecha": "2026-12-02T00:00:00-03:00",
+                        "Hora": "08:00",
+                        "Atiende": True,
+                    },
+                    {
+                        "IdRecurso": 25079,
+                        "IdTipoRecurso": 1,
+                        "Recurso": "MAS TARDE",
+                        "IdSucursal": 1,
+                        "Fecha": "2026-12-02T00:00:00",
+                        "Hora": "08:45",
+                        "Atiende": True,
+                    },
+                ],
+            },
+        )
+
+        doctor = Allende("Bearer token").find_doctor_with_earliest_appointment({})
+
+        assert doctor == AllendeDoctor(
+            id_recurso=30471, id_tipo_recurso=1, name="CON OFFSET"
+        )
+
     @pytest.mark.parametrize(
         "payload",
         [
