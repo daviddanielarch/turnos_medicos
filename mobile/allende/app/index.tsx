@@ -1,27 +1,17 @@
 import CustomHeader from "@/src/components/CustomHeader";
-import { COLORS } from "@/src/constants/constants";
+import EditFindAppointmentModal from "@/src/components/EditFindAppointmentModal";
+import { COLORS, timeframeLabel } from "@/src/constants/constants";
 import { useAuth0Context } from "@/src/contexts/Auth0Context";
 import { usePatientContext } from "@/src/contexts/PatientContext";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "@react-navigation/native";
 import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
-import apiService from "../services/apiService";
-
-interface FindAppointments {
-  id: number;
-  name: string;
-  location: string;
-  especialidad: string;
-  enabled: boolean;
-  tipo_de_turno: string;
-  desired_timeframe: string;
-  doctor_id: number | null;
-  tipo_de_turno_id: number;
-}
+import apiService, { FindAppointment } from "../services/apiService";
 
 export default function Index() {
-  const [items, setItems] = useState<FindAppointments[]>([]);
+  const [items, setItems] = useState<FindAppointment[]>([]);
+  const [editing, setEditing] = useState<FindAppointment | null>(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [updatingItems, setUpdatingItems] = useState<Set<number>>(new Set());
@@ -247,13 +237,17 @@ export default function Index() {
                   <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 2 }}>
                     <Ionicons name="time" size={14} color="#6b7280" style={{ marginRight: 4 }} />
                     <Text style={{ fontSize: 14, color: '#6b7280' }}>
-                      {item.desired_timeframe === 'anytime' ? 'Cualquier momento' :
-                        item.desired_timeframe === '1 week' ? '1 semana' :
-                          item.desired_timeframe === '2 weeks' ? '2 semanas' :
-                            item.desired_timeframe === '3 weeks' ? '3 semanas' : item.desired_timeframe}
+                      {timeframeLabel(item.desired_timeframe)}
                     </Text>
                   </View>
                 </View>
+                <TouchableOpacity
+                  style={{ paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center' }}
+                  onPress={() => setEditing(item)}
+                  accessibilityLabel="Editar búsqueda"
+                >
+                  <Ionicons name="create-outline" size={22} color="#6b7280" />
+                </TouchableOpacity>
                 <TouchableOpacity
                   style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
                   onPress={() => toggleItem(item.id)}
@@ -288,6 +282,15 @@ export default function Index() {
           })
         )}
       </ScrollView>
+      <EditFindAppointmentModal
+        appointment={editing}
+        patientId={selectedPatient.id}
+        onClose={() => setEditing(null)}
+        onSaved={() => {
+          setEditing(null);
+          fetchAppointments();
+        }}
+      />
     </View>
   );
 }
