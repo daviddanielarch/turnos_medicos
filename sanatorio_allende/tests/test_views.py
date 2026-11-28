@@ -543,14 +543,14 @@ class TestFindAppointmentView:
     def test_patch_update_appointment_missing_parameters(self, client: Any) -> None:
         """Test PATCH request with missing parameters"""
         url = reverse("sanatorio_allende:api_find_appointments")
-        data = {"appointment_id": 1}  # Missing active
+        data = {"appointment_id": 1}  # Nothing to change
         response = client.patch(url, json.dumps(data), content_type="application/json")
 
         assert response.status_code == 400
         response_data = json.loads(response.content)
         assert response_data["success"] is False
         assert (
-            "appointment_id and active parameters are required"
+            "appointment_id and at least one of active, desired_timeframe or the appointment type are required"
             in response_data["error"]
         )
 
@@ -1594,3 +1594,143 @@ class TestSpecialtySearchViews:
         assert criteria["IdRecurso"] == 777
         assert criteria["IdTipoRecurso"] == 1
         assert criteria["IdEspecialidad"] == TEST_ESPECIALIDAD_ID
+
+
+class TestEditFindAppointment:
+    """Changing the appointment type and timeframe of an existing search"""
+
+    @staticmethod
+    def patch(client: Any, data: dict) -> Any:
+        return client.patch(
+            reverse("sanatorio_allende:api_find_appointments"),
+            json.dumps(data),
+            content_type="application/json",
+        )
+
+    @pytest.mark.django_db
+    def test_list_gives_what_the_edit_form_needs(
+        self, client: Any, patient: Any, find_appointment: Any
+    ) -> None:
+        response = client.get(
+            reverse("sanatorio_allende:api_find_appointments"),
+            {"patient_id": patient.id},
+        )
+
+        [search] = response.json()["appointments"]
+        assert search["id_prestacion"] == TEST_PRESTACION_ID
+        assert search["id_especialidad"] == TEST_ESPECIALIDAD_ID
+        assert search["id_servicio"] == TEST_SERVICIO_ID
+        assert search["id_sucursal"] == TEST_SUCURSAL_ID
+
+    @pytest.mark.django_db
+    def test_change_timeframe_keeps_the_appointments_found(
+        self, client: Any, find_appointment: Any, best_appointment_found: Any
+    ) -> None:
+        response = self.patch(
+            client,
+            {"appointment_id": find_appointment.id, "desired_timeframe": "1 week"},
+        )
+
+        assert response.status_code == 200
+        find_appointment.refresh_from_db()
+        assert find_appointment.desired_timeframe == "1 week"
+        assert find_appointment.active is True
+        assert BestAppointmentFound.objects.filter(
+            id=best_appointment_found.id
+        ).exists()
+
+    @pytest.mark.django_db
+    def test_change_appointment_type_drops_the_appointments_found_for_the_old_one(
+        self,
+        client: Any,
+        patient: Any,
+        find_appointment: Any,
+        best_appointment_found: Any,
+    ) -> None:
+        confirmed = BestAppointmentFound.objects.create(
+            appointment_wanted=find_appointment,
+            patient=patient,
+            datetime=timezone.now() + timedelta(days=4),
+            confirmed=True,
+            confirmed_id_turno=TEST_CONFIRMED_ID_TURNO,
+            **TEST_DOCTOR_FIELDS,
+        )
+
+        response = self.patch(
+            client,
+            {
+                "appointment_id": find_appointment.id,
+                "id_prestacion": 6605,
+                "id_tipo_prestacion": 1,
+                "nombre_tipo_prestacion": "CONSULTA TELEMEDICINA",
+            },
+        )
+
+        assert response.status_code == 200
+        find_appointment.refresh_from_db()
+        assert find_appointment.id_prestacion == 6605
+        assert find_appointment.id_tipo_prestacion == 1
+        assert find_appointment.nombre_tipo_prestacion == "CONSULTA TELEMEDICINA"
+        assert not BestAppointmentFound.objects.filter(
+            id=best_appointment_found.id
+        ).exists()
+        # A booked appointment is real at Allende and can still be cancelled
+        assert BestAppointmentFound.objects.filter(id=confirmed.id).exists()
+
+    @pytest.mark.django_db
+    def test_same_appointment_type_keeps_the_appointments_found(
+        self, client: Any, find_appointment: Any, best_appointment_found: Any
+    ) -> None:
+        response = self.patch(
+            client,
+            {
+                "appointment_id": find_appointment.id,
+                "id_prestacion": TEST_PRESTACION_ID,
+                "id_tipo_prestacion": TEST_TIPO_PRESTACION_ID,
+                "nombre_tipo_prestacion": "CONSULTA",
+                "desired_timeframe": "3 weeks",
+            },
+        )
+
+        assert response.status_code == 200
+        assert BestAppointmentFound.objects.filter(
+            id=best_appointment_found.id
+        ).exists()
+
+    @pytest.mark.django_db
+    def test_unknown_timeframe_is_rejected(
+        self, client: Any, find_appointment: Any
+    ) -> None:
+        response = self.patch(
+            client,
+            {"appointment_id": find_appointment.id, "desired_timeframe": "someday"},
+        )
+
+        assert response.status_code == 400
+        find_appointment.refresh_from_db()
+        assert find_appointment.desired_timeframe == "2 weeks"
+
+    @pytest.mark.django_db
+    def test_partial_appointment_type_is_rejected(
+        self, client: Any, find_appointment: Any
+    ) -> None:
+        response = self.patch(
+            client, {"appointment_id": find_appointment.id, "id_prestacion": 6605}
+        )
+
+        assert response.status_code == 400
+        find_appointment.refresh_from_db()
+        assert find_appointment.id_prestacion == TEST_PRESTACION_ID
+
+    @pytest.mark.django_db
+    def test_other_users_search_cannot_be_edited(
+        self, evil_client: Any, find_appointment: Any
+    ) -> None:
+        response = self.patch(
+            evil_client,
+            {"appointment_id": find_appointment.id, "desired_timeframe": "1 week"},
+        )
+
+        assert response.status_code == 401
+        find_appointment.refresh_from_db()
+        assert find_appointment.desired_timeframe == "2 weeks"

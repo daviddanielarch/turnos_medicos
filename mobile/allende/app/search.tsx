@@ -1,5 +1,5 @@
 import CustomHeader from "@/src/components/CustomHeader";
-import { COLORS } from "@/src/constants/constants";
+import { COLORS, TIMEFRAME_OPTIONS, TimeframeOption } from "@/src/constants/constants";
 import { usePatientContext } from "@/src/contexts/PatientContext";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -27,18 +27,6 @@ interface ServiceOption {
     IdTipoPrestacion: number;
     Nombre: string;
 }
-
-interface TimeframeOption {
-    value: string;
-    label: string;
-}
-
-const TIMEFRAME_OPTIONS: TimeframeOption[] = [
-    { value: "anytime", label: "Cualquier momento" },
-    { value: "1 week", label: "1 semana" },
-    { value: "2 weeks", label: "2 semanas" },
-    { value: "3 weeks", label: "3 semanas" },
-];
 
 export default function Search() {
     const [searchText, setSearchText] = useState("");

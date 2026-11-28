@@ -29,6 +29,7 @@ class FindAppointment(models.Model):
     """
 
     DEFAULT_DESIRED_TIMEFRAME = "anytime"
+    DESIRED_TIMEFRAMES = ["1 week", "2 weeks", "3 weeks", "anytime"]
 
     patient = models.ForeignKey(PacienteAllende, on_delete=models.CASCADE)
     doctor_name = models.CharField(max_length=255, db_index=True, blank=True)
@@ -50,12 +51,7 @@ class FindAppointment(models.Model):
         null=True,
         blank=True,
         default=DEFAULT_DESIRED_TIMEFRAME,
-        choices=[
-            ("1 week", "1 week"),
-            ("2 weeks", "2 weeks"),
-            ("3 weeks", "3 weeks"),
-            ("anytime", "anytime"),
-        ],
+        choices=[(timeframe, timeframe) for timeframe in DESIRED_TIMEFRAMES],
     )
     active = models.BooleanField(default=False)
 

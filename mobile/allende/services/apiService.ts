@@ -7,19 +7,34 @@ interface ApiResponse<T = any> {
     message?: string;
 }
 
+export interface FindAppointment {
+    id: number;
+    name: string;
+    location: string;
+    especialidad: string;
+    enabled: boolean;
+    tipo_de_turno: string;
+    desired_timeframe: string;
+    // null when the search is for any doctor of the specialty
+    doctor_id: number | null;
+    tipo_de_turno_id: number;
+    id_prestacion: number;
+    id_especialidad: number;
+    id_servicio: number;
+    id_sucursal: number;
+}
+
 interface FindAppointmentsResponse {
-    appointments: Array<{
-        id: number;
-        name: string;
-        location: string;
-        especialidad: string;
-        enabled: boolean;
-        tipo_de_turno: string;
-        desired_timeframe: string;
-        // null when the search is for any doctor of the specialty
-        doctor_id: number | null;
-        tipo_de_turno_id: number;
-    }>;
+    appointments: FindAppointment[];
+}
+
+export interface FindAppointmentChanges {
+    active?: boolean;
+    desired_timeframe?: string;
+    // The appointment type: all three or none
+    id_prestacion?: number;
+    id_tipo_prestacion?: number;
+    nombre_tipo_prestacion?: string;
 }
 
 export interface Specialty {
@@ -43,7 +58,7 @@ interface DoctorsResponse {
     Profesionales: Doctor[];
 }
 
-interface AppointmentType {
+export interface AppointmentType {
     IdTipoPrestacion: number;
     Activo: boolean;
     HabilitadaTelemedicina: boolean;
@@ -266,9 +281,17 @@ class ApiService {
      * Update find appointment status
      */
     async updateFindAppointmentStatus(appointmentId: number, active: boolean) {
+        return this.updateFindAppointment(appointmentId, { active });
+    }
+
+    /**
+     * Change a find appointment. Changing its appointment type drops the
+     * appointments already found for the old one.
+     */
+    async updateFindAppointment(appointmentId: number, changes: FindAppointmentChanges) {
         return this.patch('/api/find-appointments/', {
             appointment_id: appointmentId,
-            active,
+            ...changes,
         });
     }
 
