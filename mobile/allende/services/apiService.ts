@@ -16,16 +16,13 @@ interface FindAppointmentsResponse {
         enabled: boolean;
         tipo_de_turno: string;
         desired_timeframe: string;
-        doctor_id: number;
+        // null when the search is for any doctor of the specialty
+        doctor_id: number | null;
         tipo_de_turno_id: number;
     }>;
 }
 
-interface Doctor {
-    IdRecurso: number;
-    IdTipoRecurso: number;
-    NumeroMatricula: number;
-    Nombre: string;
+export interface Specialty {
     IdEspecialidad: number;
     Especialidad: string;
     IdServicio: number;
@@ -34,8 +31,15 @@ interface Doctor {
     Sucursal: string;
 }
 
+export interface Doctor extends Specialty {
+    IdRecurso: number;
+    IdTipoRecurso: number;
+    NumeroMatricula: number;
+    Nombre: string;
+}
+
 interface DoctorsResponse {
-    Especialidades: any[];
+    Especialidades: Specialty[];
     Profesionales: Doctor[];
 }
 
@@ -241,14 +245,15 @@ class ApiService {
     async createFindAppointment(data: {
         id_servicio: number;
         id_sucursal: number;
-        id_recurso: number;
+        // Doctor fields are left out to search any doctor of the specialty
+        id_recurso?: number;
         id_especialidad: number;
-        id_tipo_recurso: number;
+        id_tipo_recurso?: number;
         id_prestacion: number;
         id_tipo_prestacion: number;
         nombre_tipo_prestacion: string;
         patient_id: number;
-        doctor_name: string;
+        doctor_name?: string;
         servicio: string;
         sucursal: string;
         especialidad: string;

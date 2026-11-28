@@ -16,7 +16,7 @@ interface FindAppointments {
   enabled: boolean;
   tipo_de_turno: string;
   desired_timeframe: string;
-  doctor_id: number;
+  doctor_id: number | null;
   tipo_de_turno_id: number;
 }
 
@@ -230,7 +230,7 @@ export default function Index() {
               }}>
                 <View style={{ flex: 2, justifyContent: 'center' }}>
                   <Text style={{ fontSize: 16, fontWeight: '600', color: '#111827', marginBottom: 4 }}>
-                    {item.name}
+                    {item.name || 'Cualquier profesional'}
                   </Text>
                   <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 2 }}>
                     <Ionicons name="star-outline" size={14} color="#6b7280" style={{ marginRight: 4 }} />
