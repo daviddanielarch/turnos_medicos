@@ -13,6 +13,7 @@ import PageHeader from "../components/PageHeader";
 import Spinner from "../components/Spinner";
 import { formatDocId, prettify } from "../format";
 import { usePatientContext } from "../patient";
+import { patientErrorMessage } from "../patient-errors";
 import { useLogout } from "../useLogout";
 import { useRefreshOnFocus } from "../useRefreshOnFocus";
 import "./Patients.css";
@@ -65,7 +66,7 @@ export default function Patients() {
             } else if (response.error === "Invalid credentials") {
                 showAlert("Credenciales inválidas", "Revisá el DNI y la contraseña.");
             } else {
-                showAlert("Error", response.error || "Error al agregar paciente");
+                showAlert("Error", patientErrorMessage(response.error, "Error al agregar paciente"));
             }
         } catch (error) {
             console.error("Error adding patient:", error);
