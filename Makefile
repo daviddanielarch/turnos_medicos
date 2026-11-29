@@ -19,3 +19,10 @@ typecheck:
 
 psql:
 	PGPASSWORD=pgpassword psql -h localhost -p 5433 -U pguser liftoff
+
+# Mobile/Expo commands
+expo-start:
+	cd mobile/allende && npx expo start
+
+expo-deploy:
+	cd mobile/allende && eas build --platform android --auto-submit
