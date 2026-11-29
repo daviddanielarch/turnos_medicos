@@ -3,6 +3,13 @@
     padding-bottom: 96px;
 }
 
+/* Desktop has no floating add button, it sits in the header */
+@media (min-width: 1024px) {
+    .patients-body {
+        padding-bottom: 32px;
+    }
+}
+
 .patient-card-selected {
     outline: 2px solid var(--primary);
     outline-offset: -2px;

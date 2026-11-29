@@ -119,7 +119,17 @@ export default function Patients() {
 
     return (
         <>
-            <Header title="Pacientes" onRefresh={refresh} refreshing={refreshing} />
+            <Header
+                title="Pacientes"
+                onRefresh={refresh}
+                refreshing={refreshing}
+                actions={
+                    <button type="button" className="btn btn-primary desktop-only" onClick={() => setShowAddModal(true)}>
+                        <Plus size={18} />
+                        Agregar paciente
+                    </button>
+                }
+            />
             <div className="page-body patients-body">
                 {loading ? (
                     <div className="loading">
@@ -179,7 +189,7 @@ export default function Patients() {
                 )}
             </div>
 
-            <button type="button" className="patients-fab" onClick={() => setShowAddModal(true)} aria-label="Agregar paciente">
+            <button type="button" className="patients-fab mobile-only" onClick={() => setShowAddModal(true)} aria-label="Agregar paciente">
                 <Plus size={24} />
             </button>
 
