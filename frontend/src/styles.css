@@ -368,6 +368,14 @@ p {
     justify-content: center;
 }
 
+.load-error {
+    padding: 16px;
+}
+
+.load-error .empty-state {
+    max-width: 400px;
+}
+
 /* Surfaces */
 
 .card {

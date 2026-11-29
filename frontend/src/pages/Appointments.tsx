@@ -1,9 +1,10 @@
-import { Bell, CalendarX, Check, MapPin, UserX } from "lucide-react";
+import { Bell, CalendarX, Check, MapPin } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { showAlert } from "../alert";
 import apiService, { ApiResponse } from "../api";
 import EmptyState from "../components/EmptyState";
+import NoPatientState from "../components/NoPatientState";
 import PageHeader from "../components/PageHeader";
 import PatientChip from "../components/PatientChip";
 import NotificationsPrompt from "../components/NotificationsPrompt";
@@ -119,11 +120,7 @@ export default function Appointments() {
         return (
             <div className="page">
                 <PageHeader title={TITLE} />
-                <EmptyState icon={UserX} title="Elegí un paciente" hint="Para ver sus turnos, elegí un paciente.">
-                    <Link to="/patients" className="btn btn-soft">
-                        Ir a Pacientes
-                    </Link>
-                </EmptyState>
+                <NoPatientState purpose="ver sus turnos" />
             </div>
         );
     }

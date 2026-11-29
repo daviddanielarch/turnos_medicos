@@ -1,53 +1,63 @@
-import { createContext, ReactNode, useContext, useState } from "react";
-import { Patient } from "./api";
+import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import { showAlert } from "./alert";
+import apiService, { Patient } from "./api";
 
-const STORAGE_KEY = "selected_patient";
+// "loading" only until the first answer; reloads keep the current list on screen
+export type PatientsStatus = "loading" | "ready" | "failed";
 
 interface PatientContextType {
+    status: PatientsStatus;
+    patients: Patient[];
     selectedPatient: Patient | null;
-    setSelectedPatient: (patient: Patient | null) => void;
+    // Shown at once, saved in the backend, undone if the backend refuses it
+    selectPatient: (patient: Patient | null) => Promise<void>;
+    reloadPatients: () => Promise<void>;
 }
 
 const PatientContext = createContext<PatientContextType | undefined>(undefined);
 
-function loadSelectedPatient(): Patient | null {
-    try {
-        const stored = localStorage.getItem(STORAGE_KEY);
-        if (!stored) return null;
-        const patient = JSON.parse(stored) as Patient;
-        return patient?.id && patient.name && patient.docid ? patient : null;
-    } catch {
-        return null;
-    }
-}
-
-export function clearStoredPatient() {
-    try {
-        localStorage.removeItem(STORAGE_KEY);
-    } catch {
-        // Storage may be unavailable (private mode); nothing to clear then
-    }
-}
-
-/** The patient the app works on, remembered across visits */
+/**
+ * The user's patients and the one the app works on. The selection is kept in
+ * the backend, so it is back after a login on any device.
+ */
 export function PatientProvider({ children }: { children: ReactNode }) {
-    const [selectedPatient, setSelectedPatientState] = useState<Patient | null>(loadSelectedPatient);
+    const [status, setStatus] = useState<PatientsStatus>("loading");
+    const [patients, setPatients] = useState<Patient[]>([]);
+    const [selectedId, setSelectedId] = useState<number | null>(null);
 
-    const setSelectedPatient = (patient: Patient | null) => {
-        setSelectedPatientState(patient);
-        try {
-            if (patient) {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(patient));
-            } else {
-                localStorage.removeItem(STORAGE_KEY);
-            }
-        } catch {
-            // Keep working with the in-memory selection
+    const reloadPatients = useCallback(async () => {
+        const response = await apiService.getPatients();
+        if (response.success && response.data) {
+            setPatients(response.data.patients);
+            setSelectedId(response.data.selected_patient_id);
+            setStatus("ready");
+        } else {
+            console.error("Failed to load patients:", response.error);
+            setStatus((current) => (current === "ready" ? current : "failed"));
+        }
+    }, []);
+
+    useEffect(() => {
+        reloadPatients();
+    }, [reloadPatients]);
+
+    const selectPatient = async (patient: Patient | null) => {
+        const previous = selectedId;
+        const next = patient?.id ?? null;
+        setSelectedId(next);
+
+        const response = await apiService.selectPatient(next);
+        if (!response.success) {
+            console.error("Failed to save the selected patient:", response.error);
+            setSelectedId(previous);
+            showAlert("No se pudo elegir el paciente", "Hubo un problema con la conexión. Intentá de nuevo.");
         }
     };
 
+    const selectedPatient = patients.find((patient) => patient.id === selectedId) ?? null;
+
     return (
-        <PatientContext.Provider value={{ selectedPatient, setSelectedPatient }}>
+        <PatientContext.Provider value={{ status, patients, selectedPatient, selectPatient, reloadPatients }}>
             {children}
         </PatientContext.Provider>
     );
