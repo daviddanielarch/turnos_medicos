@@ -15,6 +15,11 @@ class PacienteAllendeQuerySet(models.QuerySet):
         return self.filter(docid_index__in=dni_indexes(docid))
 
 
+# Logins Allende may reject in a row before the app stops trying with that
+# password: more could get the patient's Allende account locked
+MAX_LOGIN_REJECTIONS = 3
+
+
 class PacienteAllende(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True)
     name = models.CharField(max_length=255)
@@ -27,8 +32,15 @@ class PacienteAllende(models.Model):
     id_financiador = models.IntegerField(null=True, blank=True)
     id_plan = models.IntegerField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
+    # Logins Allende rejected since the last one it accepted
+    login_rejections = models.PositiveSmallIntegerField(default=0)
 
     objects = PacienteAllendeQuerySet.as_manager()
+
+    @property
+    def password_rejected(self) -> bool:
+        """Whether the app gave up on the stored password until it is changed"""
+        return self.login_rejections > MAX_LOGIN_REJECTIONS
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         # Keep the HMAC in step with the DNI, unless the DNI wasn't loaded

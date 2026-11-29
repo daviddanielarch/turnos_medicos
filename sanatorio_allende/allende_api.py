@@ -30,6 +30,14 @@ class UnauthorizedException(Exception):
     pass
 
 
+class PasswordRejectedException(UnauthorizedException):
+    """Allende answered the login and refused the DNI and password"""
+
+
+class AllendeUnavailableException(Exception):
+    """Allende failed to answer, which says nothing about the credentials"""
+
+
 @dataclass
 class CancelAppointmentResponse:
     IsOk: bool
@@ -98,6 +106,10 @@ class Allende:
                 "ReCaptcha": "",
             },
         )
+        if response.status_code >= 500:
+            raise AllendeUnavailableException(
+                f"Allende's login answered {response.status_code}"
+            )
         if response.status_code != HTTP_OK:
             return None
 
@@ -117,7 +129,7 @@ class Allende:
 
         access_token = self._request_access_token(user, password)
         if not access_token:
-            raise UnauthorizedException("Check username or password")
+            raise PasswordRejectedException("Check username or password")
         self.auth_header = f"Bearer {access_token}"
 
         response = requests.get(

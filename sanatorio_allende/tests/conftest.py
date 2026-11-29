@@ -169,6 +169,8 @@ class FakeAllende:
         self.valid_token = TEST_FRESH_ALLENDE_TOKEN
         self.password = TEST_PATIENT_PASSWORD
         self.login_count = 0
+        # Allende itself failing, as opposed to rejecting the password
+        self.down = False
         # Appointments Allende was asked to book
         self.bookings = 0
 
@@ -191,6 +193,8 @@ class FakeAllende:
     ) -> MagicMock:
         if url.endswith("/backend/Token"):
             self.login_count += 1
+            if self.down:
+                return self._response(503)
             password = base64.b64decode((json or {})["Password"]).decode("utf-8")
             if password != self.password:
                 return self._response(400, {"Error": "invalid_grant"})

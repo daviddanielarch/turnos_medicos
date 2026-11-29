@@ -1,9 +1,12 @@
 import time
 
+from django.db.models import F
 from django.utils import timezone
 
-from sanatorio_allende.allende_api import Allende
-from sanatorio_allende.models import PacienteAllende
+from sanatorio_allende.allende_api import Allende, PasswordRejectedException
+from sanatorio_allende.models import MAX_LOGIN_REJECTIONS, PacienteAllende
+from sanatorio_allende.services.notification_text import prettify
+from sanatorio_allende.services.web_push import PushMessage, send_web_push
 
 LOGIN_ATTEMPTS = 3
 
@@ -28,6 +31,9 @@ class AllendeAuthService:
             try:
                 self.login_once()
                 break
+            except PasswordRejectedException:
+                # The same password gets rejected again, and counts again
+                raise
             except Exception as e:
                 print(f"Error logging in for patient {self.patient.id}: {str(e)}")
                 if attempt == LOGIN_ATTEMPTS:
@@ -41,10 +47,20 @@ class AllendeAuthService:
 
     def login_once(self) -> None:
         """Log in and store the resulting token and patient data"""
+        if self.patient.password_rejected:
+            raise PasswordRejectedException(
+                "Allende rejected this password; waiting for a new one"
+            )
+
         allende = Allende(self.patient.token)
-        allende.login(self.patient.docid, self.patient.password)
+        try:
+            allende.login(self.patient.docid, self.patient.password)
+        except PasswordRejectedException:
+            self._count_rejection()
+            raise
 
         self.patient.token = allende.get_auth_header()
+        self.patient.login_rejections = 0
 
         user_id = allende.get_user_id()
         if user_id:
@@ -56,9 +72,35 @@ class AllendeAuthService:
         self.patient.save(
             update_fields=[
                 "token",
+                "login_rejections",
                 "id_paciente",
                 "id_financiador",
                 "id_plan",
                 "updated_at",
             ]
         )
+
+    def _count_rejection(self) -> None:
+        """
+        Count it in the database, so concurrent logins each get their own
+        count and only the one that crosses the limit tells the user.
+        """
+        PacienteAllende.objects.filter(id=self.patient.id).update(
+            login_rejections=F("login_rejections") + 1
+        )
+        self.patient.refresh_from_db(fields=["login_rejections"])
+        if (
+            self.patient.login_rejections == MAX_LOGIN_REJECTIONS + 1
+            and self.patient.user
+        ):
+            send_web_push(
+                self.patient.user,
+                PushMessage(
+                    title="Contraseña incorrecta",
+                    body=(
+                        f"El Allende rechazó la contraseña de {prettify(self.patient.name)}. "
+                        "Actualizala en Pacientes para seguir buscando turnos."
+                    ),
+                    url="/patients",
+                ),
+            )

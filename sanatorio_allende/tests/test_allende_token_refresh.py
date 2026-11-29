@@ -151,9 +151,9 @@ class TestBackgroundLogin:
     def test_login_gives_up_after_retrying(
         self, mock_sleep: Any, patient: PacienteAllende, fake_allende: FakeAllende
     ) -> None:
-        fake_allende.password = "changed-in-the-portal"
+        fake_allende.down = True
 
-        with pytest.raises(Exception, match="Check username or password"):
+        with pytest.raises(Exception, match="Allende's login answered 503"):
             AllendeAuthService(patient).login()
 
         assert fake_allende.login_count == LOGIN_ATTEMPTS

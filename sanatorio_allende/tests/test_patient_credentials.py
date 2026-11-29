@@ -257,7 +257,10 @@ class TestMigration:
         )
         migration.encrypt_stored(None, SimpleNamespace(connection=connection))
 
-        patient = PacienteAllende.objects.get(id=patient_id)
+        # Only the columns 0022 knows: later migrations aren't applied here
+        patient = PacienteAllende.objects.only("docid", "password", "token").get(
+            id=patient_id
+        )
         assert (patient.docid, patient.password, patient.token) == (
             DNI,
             PASSWORD,

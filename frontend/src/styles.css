@@ -508,6 +508,11 @@ p {
     color: var(--warning);
 }
 
+.tone-danger {
+    background: #fff;
+    color: var(--danger);
+}
+
 .tone-neutral {
     background: var(--neutral-soft);
     color: var(--text-muted);

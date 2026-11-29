@@ -81,6 +81,11 @@ export default function EditPatientModal({ patient, onClose, onSaved }: Props) {
             }
         >
             <form id={FORM_ID} onSubmit={save}>
+                {patient.password_rejected && (
+                    <p className="error-box">
+                        El Allende rechazó la contraseña guardada. Ingresá la que usás hoy en su portal.
+                    </p>
+                )}
                 <h3 className="form-section-title">
                     <KeyRound size={16} color="var(--primary)" />
                     Acceso a Allende
@@ -103,7 +108,7 @@ export default function EditPatientModal({ patient, onClose, onSaved }: Props) {
                         type="password"
                         value={password}
                         onChange={(event) => setPassword(event.target.value)}
-                        placeholder="Dejala vacía para no cambiarla"
+                        placeholder={patient.password_rejected ? "La que usás hoy en el portal" : "Dejala vacía para no cambiarla"}
                         autoComplete="new-password"
                     />
                     {hasChanges && <span className="hint">Al guardar se verifican con Allende.</span>}
