@@ -87,6 +87,8 @@ export interface Patient {
     name: string;
     id_paciente: string | null;
     docid: string;
+    // Allende kept rejecting the stored password; searches wait for a new one
+    password_rejected: boolean;
     updated_at: string | null;
 }
 

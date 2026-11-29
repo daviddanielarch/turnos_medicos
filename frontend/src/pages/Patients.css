@@ -16,6 +16,38 @@
     flex-shrink: 0;
 }
 
+.password-rejected {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--danger);
+    font-weight: 500;
+}
+
+.password-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 16px;
+    border-color: #f5c6c0;
+    background: var(--danger-soft);
+}
+
+.password-notice .row-text {
+    flex: 1 1 220px;
+}
+
+.password-notice-action {
+    flex: 1 0 100%;
+}
+
+@media (min-width: 900px) {
+    .password-notice-action {
+        flex: none;
+    }
+}
+
 .account {
     margin-top: 8px;
 }

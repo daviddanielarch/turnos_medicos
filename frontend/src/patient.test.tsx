@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import apiService, { Patient } from "./api";
 import { PatientProvider, usePatientContext } from "./patient";
 
-const MARIA: Patient = { id: 1, name: "María", id_paciente: "1", docid: "30123456", updated_at: null };
-const JUAN: Patient = { id: 2, name: "Juan", id_paciente: "2", docid: "28456789", updated_at: null };
+const MARIA: Patient = { id: 1, name: "María", id_paciente: "1", docid: "30123456", password_rejected: false, updated_at: null };
+const JUAN: Patient = { id: 2, name: "Juan", id_paciente: "2", docid: "28456789", password_rejected: false, updated_at: null };
 
 function respondWithPatients(patients: Patient[], selectedId: number | null) {
     return vi

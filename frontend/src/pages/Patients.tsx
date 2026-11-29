@@ -1,4 +1,4 @@
-import { CircleCheck, LogOut, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { AlertCircle, CircleCheck, KeyRound, LogOut, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { showAlert } from "../alert";
@@ -113,6 +113,16 @@ export default function Patients() {
                     Agregar
                 </button>
             </PageHeader>
+
+            {patients
+                .filter((patient) => patient.password_rejected)
+                .map((patient) => (
+                    <RejectedPasswordNotice
+                        key={patient.id}
+                        patient={patient}
+                        onUpdate={() => setEditingPatient(patient)}
+                    />
+                ))}
 
             {patients.length === 0 ? (
                 <EmptyState
@@ -243,6 +253,12 @@ function PatientRow({ patient, tone, selected, deleting, onSelect, onEdit, onDel
                         {selected && <CircleCheck size={16} color="var(--primary)" aria-label="Seleccionado" />}
                     </span>
                     <span className="row-meta">DNI {formatDocId(patient.docid)}</span>
+                    {patient.password_rejected && (
+                        <span className="row-meta password-rejected">
+                            <AlertCircle size={14} aria-hidden="true" />
+                            Contraseña incorrecta
+                        </span>
+                    )}
                 </span>
             </button>
             {deleting ? (
@@ -259,5 +275,26 @@ function PatientRow({ patient, tone, selected, deleting, onSelect, onEdit, onDel
                 />
             )}
         </li>
+    );
+}
+
+/** Allende kept rejecting the patient's password, so their searches are on hold */
+function RejectedPasswordNotice({ patient, onUpdate }: { patient: Patient; onUpdate: () => void }) {
+    return (
+        <div className="card password-notice" role="alert">
+            <span className="avatar tile tone-danger" aria-hidden="true">
+                <KeyRound size={20} />
+            </span>
+            <div className="row-text">
+                <span className="row-title">Contraseña incorrecta</span>
+                <span className="row-meta">
+                    El Allende rechazó la contraseña de {prettify(patient.name)}. Hasta que la actualices no buscamos
+                    sus turnos.
+                </span>
+            </div>
+            <button type="button" className="btn btn-primary password-notice-action" onClick={onUpdate}>
+                Actualizar contraseña
+            </button>
+        </div>
     );
 }
