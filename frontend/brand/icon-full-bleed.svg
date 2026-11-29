@@ -1,0 +1,10 @@
+<!-- Square, no rounded corners: iOS (apple-touch-icon) and Android (maskable) cut their own shape.
+     The mark is shrunk to 80% so it stays inside Android's maskable safe zone. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <rect width="100" height="100" fill="#4A54C4"/>
+  <g transform="translate(10 10) scale(0.8)" fill="none" stroke="#FFFFFF" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="20" y="27" width="60" height="52" rx="11"/>
+    <path d="M36 19v14M64 19v14"/>
+    <path d="M29 57h10l5-10 8 20 5-10h14"/>
+  </g>
+</svg>

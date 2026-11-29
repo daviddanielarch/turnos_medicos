@@ -3,6 +3,7 @@ import { Bell, CalendarCheck, ChevronsUpDown, CloudOff, LogOut, Users } from "lu
 import { Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
 import apiService from "./api";
 import Avatar from "./components/Avatar";
+import LogoMark from "./components/LogoMark";
 import EmptyState from "./components/EmptyState";
 import Spinner from "./components/Spinner";
 import { formatDocId, prettify } from "./format";
@@ -98,7 +99,7 @@ function Navigation() {
         <nav className="nav" aria-label="Secciones">
             <div className="brand desktop-only">
                 <span className="brand-mark">
-                    <CalendarCheck size={18} />
+                    <LogoMark size={20} />
                 </span>
                 Turnos
             </div>

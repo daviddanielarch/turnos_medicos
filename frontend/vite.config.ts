@@ -15,7 +15,8 @@ export default defineConfig({
             strategies: "injectManifest",
             srcDir: "src",
             filename: "sw.ts",
-            includeAssets: ["favicon.png", "apple-touch-icon.png"],
+            // badge-96.png is precached so notifications show it offline too
+            includeAssets: ["favicon.png", "apple-touch-icon.png", "badge-96.png"],
             manifest: {
                 name: "Turnos Médicos",
                 short_name: "Turnos",
@@ -28,7 +29,8 @@ export default defineConfig({
                 icons: [
                     { src: "icon-192.png", sizes: "192x192", type: "image/png" },
                     { src: "icon-512.png", sizes: "512x512", type: "image/png" },
-                    { src: "icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+                    // Full bleed with the mark inside the safe zone, for Android's shaped icons
+                    { src: "icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
                 ],
             },
         }),

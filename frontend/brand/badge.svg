@@ -1,0 +1,9 @@
+<!-- Notification badge: Android draws only its alpha, so white on transparent.
+     Thicker strokes and a larger mark, since it shows at 24dp in the status bar. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <g transform="translate(-10 -9) scale(1.2)" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="20" y="27" width="60" height="52" rx="11"/>
+    <path d="M36 19v14M64 19v14"/>
+    <path d="M29 57h10l5-10 8 20 5-10h14"/>
+  </g>
+</svg>
