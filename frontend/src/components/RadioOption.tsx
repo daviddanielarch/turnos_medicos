@@ -1,11 +1,10 @@
-import { Circle, CircleDot } from "lucide-react";
-
 interface Props {
     label: string;
     selected: boolean;
     onSelect: () => void;
 }
 
+/** One row of a `.radio-list` */
 export default function RadioOption({ label, selected, onSelect }: Props) {
     return (
         <button
@@ -15,7 +14,7 @@ export default function RadioOption({ label, selected, onSelect }: Props) {
             className={`radio-option${selected ? " radio-option-selected" : ""}`}
             onClick={onSelect}
         >
-            {selected ? <CircleDot size={20} color="var(--primary)" /> : <Circle size={20} color="var(--text-faint)" />}
+            <span className="radio-dot" aria-hidden="true" />
             {label}
         </button>
     );

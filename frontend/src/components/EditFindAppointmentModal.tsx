@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { showAlert } from "../alert";
 import apiService, { AppointmentType, FindAppointment, FindAppointmentChanges } from "../api";
-import { TIMEFRAME_OPTIONS } from "../config";
+import { prettify } from "../format";
 import Modal from "./Modal";
 import RadioOption from "./RadioOption";
 import Spinner from "./Spinner";
+import TimeframePicker from "./TimeframePicker";
 
 interface Props {
     // The search being edited, or null when the modal is closed
@@ -90,47 +91,45 @@ export default function EditFindAppointmentModal({ appointment, patientId, onClo
             title="Editar búsqueda"
             onClose={onClose}
             footer={
-                <button className="btn btn-primary" onClick={save} disabled={!canSave}>
-                    {saving ? <Spinner light /> : "Guardar"}
-                </button>
+                <>
+                    <button type="button" className="btn btn-secondary" onClick={onClose}>
+                        Cancelar
+                    </button>
+                    <button type="button" className="btn btn-primary" onClick={save} disabled={!canSave}>
+                        {saving && <Spinner light />}
+                        Guardar
+                    </button>
+                </>
             }
         >
             <p className="modal-subtitle">
-                {appointment.name || "Cualquier profesional"} · {appointment.especialidad} · {appointment.location}
+                {appointment.name ? prettify(appointment.name) : "Cualquier profesional"} ·{" "}
+                {prettify(appointment.especialidad)} · {prettify(appointment.location)}
             </p>
 
             <h3 className="form-section-title">Tipo de turno</h3>
-            <div role="radiogroup" aria-label="Tipo de turno">
-                {loadingTypes ? (
-                    <div className="inline-loading">
-                        <Spinner /> Cargando tipos de turno...
-                    </div>
-                ) : (
-                    appointmentTypes.map((type) => (
+            {loadingTypes ? (
+                <div className="inline-loading">
+                    <Spinner /> Cargando tipos de turno...
+                </div>
+            ) : (
+                <div className="radio-list" role="radiogroup" aria-label="Tipo de turno">
+                    {appointmentTypes.map((type) => (
                         <RadioOption
                             key={type.Id}
-                            label={type.Nombre}
+                            label={prettify(type.Nombre)}
                             selected={type.Id === selectedTypeId}
                             onSelect={() => setSelectedTypeId(type.Id)}
                         />
-                    ))
-                )}
-            </div>
+                    ))}
+                </div>
+            )}
             {typeChanged && (
                 <p className="warning-text">Los turnos ya encontrados para el tipo anterior se van a descartar.</p>
             )}
 
-            <h3 className="form-section-title form-section-gap">Buscar turnos dentro de</h3>
-            <div role="radiogroup" aria-label="Buscar turnos dentro de">
-                {TIMEFRAME_OPTIONS.map((option) => (
-                    <RadioOption
-                        key={option.value}
-                        label={option.label}
-                        selected={option.value === selectedTimeframe}
-                        onSelect={() => setSelectedTimeframe(option.value)}
-                    />
-                ))}
-            </div>
+            <h3 className="form-section-title">Plazo</h3>
+            <TimeframePicker value={selectedTimeframe} onChange={setSelectedTimeframe} />
         </Modal>
     );
 }
