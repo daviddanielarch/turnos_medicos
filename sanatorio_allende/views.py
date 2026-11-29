@@ -1,5 +1,4 @@
 import json
-import re
 from typing import Optional
 
 import requests
@@ -16,7 +15,6 @@ from django.views.decorators.csrf import csrf_exempt
 
 from sanatorio_allende.allende_api import Allende, UnauthorizedException
 from sanatorio_allende.services import booking
-from sanatorio_allende.services.ntfy import send_ntfy
 from sanatorio_allende.services.web_push import PushMessage, send_web_push
 from sanatorio_allende.services.patient_allende import PatientAllende
 
@@ -567,7 +565,7 @@ class PatientListView(LoginRequiredMixin, View):
         assert isinstance(request.user, User)
         # Optimized: Use only() to fetch specific fields
         patients = PacienteAllende.objects.filter(user=request.user).only(
-            "id", "name", "id_paciente", "docid", "ntfy_topic", "updated_at"
+            "id", "name", "id_paciente", "docid", "updated_at"
         )
 
         patients_data = []
@@ -578,7 +576,6 @@ class PatientListView(LoginRequiredMixin, View):
                     "name": patient.name,
                     "id_paciente": patient.id_paciente,
                     "docid": patient.docid,
-                    "ntfy_topic": patient.ntfy_topic,
                     "updated_at": (
                         patient.updated_at.isoformat() if patient.updated_at else None
                     ),
@@ -660,9 +657,9 @@ class PatientListView(LoginRequiredMixin, View):
 
     def patch(self, request: HttpRequest) -> JsonResponse:
         """
-        Change a patient's Allende DNI or password, or their ntfy topic. New
-        credentials are checked with Allende first, and the stored token is
-        dropped so the next search logs in with them.
+        Change a patient's Allende DNI or password. New credentials are
+        checked with Allende first, and the stored token is dropped so the
+        next search logs in with them.
         """
         assert isinstance(request.user, User)
         try:
@@ -679,19 +676,6 @@ class PatientListView(LoginRequiredMixin, View):
             )
 
         update_fields = []
-
-        if "ntfy_topic" in data:
-            topic = (data["ntfy_topic"] or "").strip()
-            if topic and not NTFY_TOPIC.match(topic):
-                return JsonResponse(
-                    {
-                        "success": False,
-                        "error": "ntfy_topic must be up to 64 letters, digits, - or _",
-                    },
-                    status=400,
-                )
-            patient.ntfy_topic = topic
-            update_fields.append("ntfy_topic")
 
         # An empty DNI or password means "keep the current one"
         docid = (data.get("docid") or "").strip() or patient.docid
@@ -915,44 +899,6 @@ class AppointmentView(LoginRequiredMixin, View):
             )
 
 
-# The characters ntfy accepts in a topic name
-NTFY_TOPIC = re.compile(r"^[-_A-Za-z0-9]{1,64}$")
-
-
-@method_decorator(csrf_exempt, name="dispatch")
-class PatientNtfyTestView(LoginRequiredMixin, View):
-    """Publish a test notification to a patient's ntfy topic"""
-
-    def post(self, request: HttpRequest) -> JsonResponse:
-        assert isinstance(request.user, User)
-        try:
-            data = json.loads(request.body)
-        except json.JSONDecodeError:
-            return JsonResponse({"success": False, "error": "Invalid JSON"}, status=400)
-
-        patient = PacienteAllende.objects.filter(
-            id=data.get("patient_id"), user=request.user
-        ).first()
-        if patient is None:
-            return JsonResponse(
-                {"success": False, "error": "Patient not found"}, status=404
-            )
-        if not patient.ntfy_topic:
-            return JsonResponse(
-                {"success": False, "error": "The patient has no ntfy topic"},
-                status=400,
-            )
-
-        result = send_ntfy(
-            patient.ntfy_topic,
-            "Turnos Médicos",
-            f"Notificación de prueba para {patient.name}: ntfy está bien configurado.",
-        )
-        if not result.success:
-            return JsonResponse({"success": False, "error": result.error}, status=502)
-        return JsonResponse({"success": True, "message": "Test notification sent"})
-
-
 # How each booking failure reaches the app
 BOOKING_ERRORS = {
     booking.BookingFailure.ALREADY_CONFIRMED: (
@@ -980,10 +926,9 @@ def booking_response(result: booking.BookingResult) -> JsonResponse:
 @method_decorator(csrf_exempt, name="dispatch")
 class BookFromNotificationView(View):
     """
-    The Reservar button of an ntfy notification. No login: the ntfy app calls
-    the link on its own, so the unguessable token in it is the credential.
-    The outcome is published back to the patient's topic, since the ntfy app
-    does not show the response.
+    The Reservar button of a push notification. No login: the service worker
+    calls the link on its own, so the unguessable token in it is the
+    credential. The worker shows the outcome as another notification.
     """
 
     http_method_names = ["post"]
@@ -996,22 +941,7 @@ class BookFromNotificationView(View):
             booking_token=token,
         )
 
-        result = booking.book(appointment)
-
-        when = timezone.localtime(appointment.datetime).strftime("%d/%m/%Y %H:%M")
-        if result.success:
-            title = "Turno reservado"
-            message = f"{appointment.doctor_name} - {when}"
-        else:
-            assert result.failure is not None
-            title = "No se pudo reservar el turno"
-            message = f"{appointment.doctor_name} - {when}: " + (
-                result.detail or BOOKING_ERRORS[result.failure][0]
-            )
-        if appointment.patient.ntfy_topic:
-            send_ntfy(appointment.patient.ntfy_topic, title, message)
-
-        return booking_response(result)
+        return booking_response(booking.book(appointment))
 
 
 class PushConfigView(LoginRequiredMixin, View):

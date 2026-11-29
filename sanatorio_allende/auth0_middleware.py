@@ -17,8 +17,8 @@ PUBLIC_PATHS = [
     "/admin/",
     "/login",
     "/auth/callback/",
-    # The Reservar button of an ntfy notification: its secret token is the
-    # credential, since the ntfy app cannot log in to Auth0
+    # The Reservar button of a push notification: its secret token is the
+    # credential, since the service worker cannot log in to Auth0
     "/api/appointment/book/",
 ]
 

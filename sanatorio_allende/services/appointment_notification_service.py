@@ -9,7 +9,6 @@ from sanatorio_allende.services.appointment_processor import (
     NotificationType,
 )
 from sanatorio_allende.services.booking import booking_url
-from sanatorio_allende.services.ntfy import reservar_button, send_ntfy
 from sanatorio_allende.services.web_push import PushMessage, send_web_push
 
 
@@ -22,20 +21,17 @@ class AppointmentNotificationService:
         appointment_data: AppointmentData,
         appointment_datetime: datetime.datetime,
         notification_type: NotificationType,
-        ntfy_topic: str = "",
         booking_token: Optional[str] = None,
         user: Optional[User] = None,
     ) -> None:
         """
-        Send an appointment update as a web push to the user's browsers and to
-        the patient's ntfy.sh topic
+        Send an appointment update as a web push to the user's browsers
 
         Args:
             appointment_data: Appointment information
             appointment_datetime: The appointment datetime
             notification_type: Type of notification (new, updated, lost)
-            ntfy_topic: The patient's ntfy.sh topic; no ntfy message without one
-            booking_token: When given, the notifications get a Reservar button
+            booking_token: When given, the notification gets a Reservar button
             user: Whose browsers get the web push; none without one
         """
         datetime_str = AppointmentProcessor.format_appointment_datetime(
@@ -63,16 +59,3 @@ class AppointmentNotificationService:
         if user is not None:
             sent = send_web_push(user, PushMessage(title, body, booking_url=link))
             print(f"Web push sent to {sent} device(s)")
-
-        if ntfy_topic:
-            ntfy_result = send_ntfy(
-                ntfy_topic,
-                title,
-                body,
-                actions=[reservar_button(link)] if link else None,
-            )
-            print(
-                "ntfy notification sent"
-                if ntfy_result.success
-                else f"ntfy notification failed: {ntfy_result.error}"
-            )

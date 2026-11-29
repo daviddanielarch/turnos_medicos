@@ -1,4 +1,4 @@
-import { Bell, CircleCheck, LogOut, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { CircleCheck, LogOut, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { showAlert } from "../alert";
@@ -242,12 +242,6 @@ function PatientRow({ patient, tone, selected, deleting, onSelect, onEdit, onDel
                         {selected && <CircleCheck size={16} color="var(--primary)" aria-label="Seleccionado" />}
                     </span>
                     <span className="row-meta">DNI {formatDocId(patient.docid)}</span>
-                    {patient.ntfy_topic !== "" && (
-                        <span className="chip tone-primary patient-ntfy">
-                            <Bell size={12} />
-                            Avisos por ntfy
-                        </span>
-                    )}
                 </span>
             </button>
             {deleting ? (

@@ -9,7 +9,7 @@ This system helps patients find and manage medical appointments at Sanatorio All
 - **Automated Appointment Finder**: Polls Allende's patient portal API for freed-up appointment slots
 - **Django Backend API**: RESTful API with Auth0 authentication
 - **Web App (PWA)**: React web app for patients, installable on the phone's home screen
-- **ntfy Notifications**: Appointment updates published to each patient's [ntfy.sh](https://ntfy.sh) topic, with a button to book the appointment
+- **Web Push Notifications**: Appointment updates pushed to every browser where the user turned notifications on, with a button to book the appointment
 
 ## 🏗️ Architecture
 
@@ -31,7 +31,7 @@ This system helps patients find and manage medical appointments at Sanatorio All
 ### Core Functionality
 
 - **Automated Appointment Monitoring**: Continuously checks for better appointment slots
-- **Real-time Notifications**: ntfy.sh notifications for appointment updates
+- **Real-time Notifications**: Web push notifications for appointment updates
 - **User Authentication**: Secure Auth0-based authentication
 - **Patient Management**: Multiple patient profiles per user
 
