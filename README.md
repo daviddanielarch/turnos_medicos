@@ -8,20 +8,22 @@ This system helps patients find and manage medical appointments at Sanatorio All
 
 - **Automated Appointment Finder**: Polls Allende's patient portal API for freed-up appointment slots
 - **Django Backend API**: RESTful API with Auth0 authentication
+- **Web App (PWA)**: React web app for patients, installable on the phone's home screen
 - **ntfy Notifications**: Appointment updates published to each patient's [ntfy.sh](https://ntfy.sh) topic, with a button to book the appointment
 
 ## 🏗️ Architecture
 
 ```
 ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│     ntfy.sh     │◄───│  Django Backend │◄──►│  Allende Portal │
-│ (notifications) │    │     (API)       │    │      (API)      │
+│     Web App     │    │  Django Backend │    │  Allende Portal │
+│   (React PWA)   │◄──►│     (API)       │◄──►│      (API)      │
 └─────────────────┘    └─────────────────┘    └─────────────────┘
-                                 │
-                                 ▼
-                       ┌─────────────────┐
-                       │  PostgreSQL DB  │
-                       └─────────────────┘
+         │                       │                     
+         │                       │                     
+         ▼                       ▼                     
+┌─────────────────┐    ┌─────────────────┐  
+│   Auth0 Auth    │    │  PostgreSQL DB  │  
+└─────────────────┘    └─────────────────┘  
 ```
 
 ## 🚀 Features
@@ -32,6 +34,12 @@ This system helps patients find and manage medical appointments at Sanatorio All
 - **Real-time Notifications**: ntfy.sh notifications for appointment updates
 - **User Authentication**: Secure Auth0-based authentication
 - **Patient Management**: Multiple patient profiles per user
+
+### Web App Features
+
+- **Installable**: Progressive Web App that can be added to the home screen on iOS and Android
+- **Search management**: Turn searches on and off, change their appointment type and timeframe
+- **Best appointments**: Book or discard the best appointments found
 
 ### Backend Features
 
@@ -46,6 +54,7 @@ This system helps patients find and manage medical appointments at Sanatorio All
 ### System Requirements
 
 - **Python 3.8+**
+- **Node.js 24+**
 - **PostgreSQL 15+**
 - **Docker & Docker Compose**
 
@@ -109,6 +118,26 @@ AUTH0_AUDIENCE=https://your-api-identifier
 CORS_ALLOW_ALL_ORIGINS=True
 ```
 
+### 3. Web App Setup
+
+#### Install Node.js Dependencies
+
+```bash
+cd frontend
+npm install
+```
+
+#### Environment Configuration
+
+Create a `.env.local` file in `frontend/` (both are optional):
+
+```bash
+# Backend URL; defaults to http://localhost:8000
+VITE_API_HOST=http://localhost:8000
+# Auth0 Single Page Application client; defaults to the production one
+VITE_AUTH0_CLIENT_ID=your-auth0-spa-client-id
+```
+
 ## 🚀 Running the Application
 
 ### Backend Development Server
@@ -120,6 +149,13 @@ python manage.py runserver
 # The API will be available at http://localhost:8000
 ```
 
+### Web App Development
+
+```bash
+# Start the Vite development server at http://localhost:5173
+make frontend-dev
+```
+
 ## 🧪 Testing
 
 ### Backend Tests
@@ -127,6 +163,12 @@ python manage.py runserver
 ```bash
 # Run all tests
 make test
+```
+
+### Web App Tests
+
+```bash
+make frontend-test
 ```
 
 ### Code Quality
@@ -162,4 +204,4 @@ docker-compose logs -f
 ## 🚀 Deployments
 
 - **Automated deployments** Deployments are performed automatically on merge to main.
-- **Simple Infrastructure** Code runs on Railway (backend and appointment finder cron)
+- **Simple Infrastructure** Code runs on Railway (backend, appointment finder cron and the web frontend)
