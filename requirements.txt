@@ -6,7 +6,7 @@ click-didyoumean==0.3.1
 click-plugins==1.1.1
 click-repl==0.3.0
 cron-descriptor==1.4.5
-Django==5.1.10
+Django==5.2.17
 django-cors-headers==4.3.1
 django-timezone-field==7.0
 gunicorn==23.0.0
@@ -20,7 +20,7 @@ python-crontab==3.2.0
 python-dateutil==2.9.0.post0
 redis==5.2.0
 six==1.16.0
-sqlparse==0.5.1
+sqlparse==0.6.0
 typing_extensions==4.12.2
 tzdata==2024.2
 vine==5.1.0

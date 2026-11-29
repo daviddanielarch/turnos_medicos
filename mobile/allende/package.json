@@ -53,5 +53,13 @@
         "eslint-config-expo": "~9.2.0",
         "typescript": "~5.8.3"
     },
-    "private": true
+    "private": true,
+    "overrides": {
+        "@expo/metro-config": {
+            "postcss": "^8.5.23"
+        },
+        "expo-dev-launcher": {
+            "ajv": "^8.18.0"
+        }
+    }
 }
