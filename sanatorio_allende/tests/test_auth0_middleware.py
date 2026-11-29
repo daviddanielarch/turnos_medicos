@@ -5,6 +5,7 @@ Tokens are real RS256 JWTs signed with a key generated here; a fake Auth0
 serves that key's JWKS and the Management API, so nothing reaches the network.
 """
 
+import logging
 import time
 from typing import Any, Dict, Iterator, List, Optional
 from unittest.mock import MagicMock, patch
@@ -162,6 +163,23 @@ class TestTokenValidation:
     ) -> None:
         assert list_patients(api, "x").status_code == 401
         assert fake_auth0.jwks_fetches == 0
+
+
+@pytest.mark.django_db
+class TestRejectionLogging:
+    """Anyone can send a bad token, so a rejection must not page anyone"""
+
+    def test_a_rejected_token_is_logged_below_error_level(
+        self, api: Client, settings: Any, alice: User, caplog: Any
+    ) -> None:
+        token = make_token(settings, azp="another-client-of-the-tenant")
+
+        with caplog.at_level(logging.INFO):
+            assert list_patients(api, token).status_code == 401
+            assert list_patients(api, "x").status_code == 401
+
+        assert caplog.records
+        assert all(record.levelno < logging.ERROR for record in caplog.records)
 
 
 @pytest.mark.django_db

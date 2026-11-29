@@ -1,5 +1,4 @@
 import logging
-import traceback
 from typing import Any, Dict, List, Optional
 
 import jwt
@@ -11,6 +10,7 @@ from django.http import HttpRequest, JsonResponse
 from django.utils.deprecation import MiddlewareMixin
 
 UserModel = get_user_model()
+logger = logging.getLogger(__name__)
 
 # Seconds to wait for Auth0 before giving up on a call
 AUTH0_TIMEOUT_SECONDS = 10
@@ -96,13 +96,19 @@ class Auth0Middleware(MiddlewareMixin):
         # Validate the token
         try:
             payload = self._validate_token(token)
+        except jwt.PyJWTError as e:
+            # Anyone can send a bad token: not an error of ours
+            logger.warning("Rejected Auth0 token: %s", e)
+            return JsonResponse({"error": "Token validation failed."}, status=401)
+
+        try:
             # The API is stateless: the token authenticates each request, so
             # no session is opened (django.contrib.auth.login would write one)
             request.user = self._get_or_create_user(payload)
             return None
-        except Exception as e:
-            logging.error(traceback.format_exc())
-            return JsonResponse({"error": f"Token validation failed."}, status=401)
+        except Exception:
+            logger.exception("Could not load the user of a valid Auth0 token")
+            return JsonResponse({"error": "Token validation failed."}, status=401)
 
     def _validate_token(self, token: str) -> Dict[str, Any]:
         """
