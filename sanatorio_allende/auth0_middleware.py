@@ -5,7 +5,7 @@ from typing import Any, Dict, List, Optional
 import jwt
 import requests
 from django.conf import settings
-from django.contrib.auth import get_user_model, login
+from django.contrib.auth import get_user_model
 from django.contrib.auth.models import User
 from django.http import HttpRequest, JsonResponse
 from django.utils.deprecation import MiddlewareMixin
@@ -93,8 +93,9 @@ class Auth0Middleware(MiddlewareMixin):
         # Validate the token
         try:
             payload = self._validate_token(token)
-            user = self._get_or_create_user(payload)
-            login(request, user)
+            # The API is stateless: the token authenticates each request, so
+            # no session is opened (django.contrib.auth.login would write one)
+            request.user = self._get_or_create_user(payload)
             return None
         except Exception as e:
             logging.error(traceback.format_exc())

@@ -13,6 +13,7 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from django.contrib.auth.models import User
+from django.contrib.sessions.models import Session
 from django.test import Client
 from django.urls import reverse
 
@@ -161,6 +162,18 @@ class TestTokenValidation:
     ) -> None:
         assert list_patients(api, "x").status_code == 401
         assert fake_auth0.jwks_fetches == 0
+
+
+@pytest.mark.django_db
+class TestStatelessRequests:
+    def test_an_authenticated_request_does_not_open_a_session(
+        self, api: Client, settings: Any, alice: User
+    ) -> None:
+        response = list_patients(api, make_token(settings))
+
+        assert response.status_code == 200
+        assert "sessionid" not in response.cookies
+        assert Session.objects.count() == 0
 
 
 @pytest.mark.django_db
