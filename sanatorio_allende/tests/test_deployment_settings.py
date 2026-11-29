@@ -38,9 +38,7 @@ class TestAllowedHosts:
             {"DJANGO_ALLOWED_HOSTS": "turnos.example.com, api.example.com"}
         )
 
-        assert "turnos.example.com" in hosts
-        assert "api.example.com" in hosts
-        assert API_HOST in hosts
+        assert {"turnos.example.com", "api.example.com", API_HOST} <= set(hosts)
 
     def test_does_not_accept_any_host(self) -> None:
         assert "*" not in allowed_hosts_from({"DJANGO_ALLOWED_HOSTS": ""})
@@ -83,8 +81,7 @@ class TestCors:
             {"CORS_ALLOWED_ORIGINS": "https://turnos.example.com"}
         )
 
-        assert "https://turnos.example.com" in origins
-        assert FRONTEND_ORIGIN in origins
+        assert {"https://turnos.example.com", FRONTEND_ORIGIN} <= set(origins)
 
     @pytest.mark.django_db
     def test_a_foreign_site_cannot_call_the_api(self) -> None:
