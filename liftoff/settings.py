@@ -196,3 +196,10 @@ sentry_sdk.init(
 BACKEND_PUBLIC_URL = os.environ.get(
     "BACKEND_PUBLIC_URL", "https://turnos-medicos.up.railway.app"
 ).rstrip("/")
+
+# Web push (VAPID). The private key is the 32-byte P-256 scalar and the public
+# key the uncompressed point, both base64url. Without them no push is sent.
+VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "").strip()
+VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "").strip()
+# Push services contact this if something is wrong with our pushes
+VAPID_SUBJECT = BACKEND_PUBLIC_URL

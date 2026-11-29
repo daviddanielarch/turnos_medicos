@@ -3,7 +3,6 @@ from dataclasses import dataclass
 from typing import List, Optional
 
 import requests
-from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +18,7 @@ class NtfyResult:
     error: Optional[str] = None
 
 
-def reservar_button(booking_token: str) -> dict:
+def reservar_button(booking_url: str) -> dict:
     """
     An ntfy action button that books the announced appointment. The ntfy app
     calls the link itself, so the token in it is the only credential.
@@ -27,7 +26,7 @@ def reservar_button(booking_token: str) -> dict:
     return {
         "action": "http",
         "label": "Reservar",
-        "url": f"{settings.BACKEND_PUBLIC_URL}/api/appointment/book/{booking_token}/",
+        "url": booking_url,
         "method": "POST",
         # Dismiss the notification once tapped; the result comes as a new one
         "clear": True,

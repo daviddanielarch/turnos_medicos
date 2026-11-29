@@ -849,3 +849,94 @@ class TestBookingToken:
         )
 
         assert not mock_post.call_args[1]["json"].get("actions")
+
+
+class TestWebPushNotifications:
+    """Appointment alerts reach the browsers of the patient's user"""
+
+    @pytest.mark.django_db
+    @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
+    def test_new_appointment_is_pushed_with_a_reservar_link(
+        self, mock_push: Any, find_appointment: Any, patient: Any, user: Any
+    ) -> None:
+        AppointmentHandler.process_appointment(
+            appointment_to_find=find_appointment,
+            patient=patient,
+            new_appointment_data={
+                "datetime": timezone.now() + datetime.timedelta(days=5),
+                "doctor": TEST_DOCTOR,
+            },
+        )
+
+        pushed_user, message = mock_push.call_args[0]
+        token = BestAppointmentFound.objects.get(
+            appointment_wanted=find_appointment
+        ).booking_token
+        assert pushed_user == user
+        assert "¡Nuevo turno!" in message.title
+        assert TEST_DOCTOR.name in message.title
+        assert "Cardiología" in message.body
+        assert message.booking_url.endswith(f"/api/appointment/book/{token}/")
+
+    @pytest.mark.django_db
+    @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
+    def test_lost_appointment_is_pushed_without_reservar(
+        self, mock_push: Any, find_appointment: Any, patient: Any
+    ) -> None:
+        BestAppointmentFound.objects.create(
+            appointment_wanted=find_appointment,
+            patient=patient,
+            datetime=timezone.now() + datetime.timedelta(days=10),
+            **TEST_DOCTOR_FIELDS,
+        )
+
+        AppointmentHandler.process_appointment(
+            appointment_to_find=find_appointment,
+            patient=patient,
+            new_appointment_data=None,
+        )
+
+        _, message = mock_push.call_args[0]
+        assert "Turno perdido" in message.title
+        assert message.booking_url is None
+
+    @pytest.mark.django_db
+    @patch("sanatorio_allende.services.ntfy.requests.post")
+    @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
+    def test_push_and_ntfy_both_go_out(
+        self, mock_push: Any, mock_ntfy: Any, find_appointment: Any, patient: Any
+    ) -> None:
+        patient.ntfy_topic = "turnos-david"
+        patient.save(update_fields=["ntfy_topic"])
+        mock_ntfy.return_value.ok = True
+
+        AppointmentHandler.process_appointment(
+            appointment_to_find=find_appointment,
+            patient=patient,
+            new_appointment_data={
+                "datetime": timezone.now() + datetime.timedelta(days=5),
+                "doctor": TEST_DOCTOR,
+            },
+        )
+
+        mock_push.assert_called_once()
+        mock_ntfy.assert_called_once()
+
+    @pytest.mark.django_db
+    @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
+    def test_patient_without_a_user_gets_no_push(
+        self, mock_push: Any, find_appointment: Any, patient: Any
+    ) -> None:
+        patient.user = None
+        patient.save(update_fields=["user"])
+
+        AppointmentHandler.process_appointment(
+            appointment_to_find=find_appointment,
+            patient=patient,
+            new_appointment_data={
+                "datetime": timezone.now() + datetime.timedelta(days=5),
+                "doctor": TEST_DOCTOR,
+            },
+        )
+
+        mock_push.assert_not_called()

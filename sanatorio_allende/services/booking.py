@@ -3,6 +3,7 @@ from enum import Enum
 from typing import Optional
 
 import requests
+from django.conf import settings
 from django.utils import timezone
 
 from sanatorio_allende.allende_api import UnauthorizedException
@@ -27,6 +28,14 @@ class BookingResult:
     @property
     def success(self) -> bool:
         return self.failure is None
+
+
+def booking_url(booking_token: str) -> str:
+    """
+    The link behind a notification's Reservar button. Calling it books the
+    appointment, so the unguessable token in it is the only credential.
+    """
+    return f"{settings.BACKEND_PUBLIC_URL}/api/appointment/book/{booking_token}/"
 
 
 def book(appointment: BestAppointmentFound) -> BookingResult:

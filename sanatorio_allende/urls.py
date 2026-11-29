@@ -5,6 +5,13 @@ from . import views
 app_name = "sanatorio_allende"
 
 urlpatterns = [
+    path("api/push/config/", views.PushConfigView.as_view(), name="api_push_config"),
+    path(
+        "api/push/subscriptions/",
+        views.PushSubscriptionView.as_view(),
+        name="api_push_subscriptions",
+    ),
+    path("api/push/test/", views.PushTestView.as_view(), name="api_push_test"),
     path("login/", views.LoginView.as_view(), name="login"),
     path("auth/callback/", views.AuthCallbackView.as_view(), name="auth_callback"),
     path("api/doctors/", views.DoctorListView.as_view(), name="api_doctors"),

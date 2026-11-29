@@ -103,3 +103,21 @@ class BestAppointmentFound(models.Model):
     class Meta:
         # Allow multiple BestAppointmentFound per FindAppointment
         unique_together = [["appointment_wanted", "patient", "datetime"]]
+
+
+class PushSubscription(models.Model):
+    """
+    A browser or device where the user turned on web push notifications. The
+    endpoint and keys come from the browser's PushManager.subscribe().
+    """
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="push_subscriptions"
+    )
+    endpoint = models.TextField(unique=True)
+    p256dh = models.CharField(max_length=255)
+    auth = models.CharField(max_length=255)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"{self.user} - {self.endpoint[:40]}"

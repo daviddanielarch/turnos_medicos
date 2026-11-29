@@ -25,7 +25,7 @@ from conftest import (
     TEST_TIPO_TURNO_ID,
     FakeAllende,
 )
-from django.test import Client
+from django.test import Client, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -34,6 +34,7 @@ from sanatorio_allende.models import (
     BestAppointmentFound,
     FindAppointment,
     PacienteAllende,
+    PushSubscription,
 )
 
 
@@ -1950,3 +1951,111 @@ class TestBookFromNotification:
         assert is_public_path(link)
         # The app's own booking endpoint still needs the login
         assert not is_public_path(reverse("sanatorio_allende:api_appointment"))
+
+
+class TestPushSubscriptions:
+    """Each browser where the user turns on notifications"""
+
+    SUBSCRIPTION = {
+        "endpoint": "https://fcm.googleapis.com/fcm/send/abc123",
+        "keys": {"p256dh": "BPublicKeyOfTheBrowser", "auth": "authSecret"},
+    }
+
+    @staticmethod
+    def send(client: Any, method: str, data: dict) -> Any:
+        return getattr(client, method)(
+            reverse("sanatorio_allende:api_push_subscriptions"),
+            json.dumps(data),
+            content_type="application/json",
+        )
+
+    @pytest.mark.django_db
+    @override_settings(VAPID_PUBLIC_KEY="BPublicVapidKey")
+    def test_config_gives_the_public_key_to_subscribe_with(self, client: Any) -> None:
+        config = client.get(reverse("sanatorio_allende:api_push_config")).json()
+
+        assert config["public_key"] == "BPublicVapidKey"
+
+    @pytest.mark.django_db
+    @override_settings(VAPID_PUBLIC_KEY="")
+    def test_config_says_when_push_is_not_set_up(self, client: Any) -> None:
+        config = client.get(reverse("sanatorio_allende:api_push_config")).json()
+
+        assert config["public_key"] is None
+
+    @pytest.mark.django_db
+    def test_subscribe_saves_the_browser_for_the_user(
+        self, client: Any, user: Any
+    ) -> None:
+        response = self.send(client, "post", self.SUBSCRIPTION)
+
+        assert response.status_code == 200
+        saved = PushSubscription.objects.get()
+        assert saved.user == user
+        assert saved.endpoint == self.SUBSCRIPTION["endpoint"]
+        assert saved.p256dh == "BPublicKeyOfTheBrowser"
+        assert saved.auth == "authSecret"
+
+    @pytest.mark.django_db
+    def test_subscribing_again_updates_instead_of_duplicating(
+        self, client: Any, evil_client: Any, user: Any
+    ) -> None:
+        """The same browser after another login belongs to whoever is now in"""
+        self.send(evil_client, "post", self.SUBSCRIPTION)
+        renewed = {**self.SUBSCRIPTION, "keys": {"p256dh": "BNew", "auth": "new"}}
+
+        self.send(client, "post", renewed)
+
+        saved = PushSubscription.objects.get()
+        assert saved.user == user
+        assert saved.p256dh == "BNew"
+
+    @pytest.mark.django_db
+    def test_incomplete_subscription_is_rejected(self, client: Any) -> None:
+        response = self.send(
+            client, "post", {"endpoint": "https://fcm.googleapis.com/x", "keys": {}}
+        )
+
+        assert response.status_code == 400
+        assert not PushSubscription.objects.exists()
+
+    @pytest.mark.django_db
+    def test_unsubscribe_only_removes_the_users_own(
+        self, client: Any, evil_client: Any, user: Any
+    ) -> None:
+        self.send(client, "post", self.SUBSCRIPTION)
+
+        self.send(evil_client, "delete", {"endpoint": self.SUBSCRIPTION["endpoint"]})
+        assert PushSubscription.objects.exists()
+
+        response = self.send(
+            client, "delete", {"endpoint": self.SUBSCRIPTION["endpoint"]}
+        )
+        assert response.status_code == 200
+        assert not PushSubscription.objects.exists()
+
+    @pytest.mark.django_db
+    @patch("sanatorio_allende.views.send_web_push")
+    def test_test_notification_goes_to_the_users_devices(
+        self, mock_send: Any, client: Any, user: Any
+    ) -> None:
+        mock_send.return_value = 2
+
+        with override_settings(VAPID_PRIVATE_KEY="k", VAPID_PUBLIC_KEY="p"):
+            response = client.post(reverse("sanatorio_allende:api_push_test"))
+
+        assert response.status_code == 200
+        assert mock_send.call_args[0][0] == user
+        assert response.json()["sent"] == 2
+
+    @pytest.mark.django_db
+    @patch("sanatorio_allende.views.send_web_push")
+    def test_test_notification_reports_when_nothing_arrived(
+        self, mock_send: Any, client: Any
+    ) -> None:
+        mock_send.return_value = 0
+
+        with override_settings(VAPID_PRIVATE_KEY="k", VAPID_PUBLIC_KEY="p"):
+            response = client.post(reverse("sanatorio_allende:api_push_test"))
+
+        assert response.status_code == 502
