@@ -27,6 +27,6 @@ vine==5.1.0
 wcwidth==0.2.13
 whitenoise==6.7.0
 requests
-python-jose[cryptography]==3.4.0
+PyJWT[crypto]==2.15.1
 sentry-sdk==2.34.1
 pywebpush==2.5.0

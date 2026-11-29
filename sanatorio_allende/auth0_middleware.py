@@ -2,15 +2,18 @@ import logging
 import traceback
 from typing import Any, Dict, Optional
 
+import jwt
 import requests
 from django.conf import settings
 from django.contrib.auth import get_user_model, login
 from django.contrib.auth.models import User
 from django.http import HttpRequest, JsonResponse
 from django.utils.deprecation import MiddlewareMixin
-from jose import JWTError, jwt
 
 UserModel = get_user_model()
+
+# Seconds to wait for Auth0 before giving up on a call
+AUTH0_TIMEOUT_SECONDS = 10
 
 # Paths reachable without an Auth0 token
 PUBLIC_PATHS = [
@@ -57,6 +60,13 @@ class Auth0Middleware(MiddlewareMixin):
                 "AUTH0_DOMAIN, AUTH0_AUDIENCE, AUTH0_ISSUER, AUTH0_CLIENT_ID, and AUTH0_CLIENT_SECRET must be set in Django settings"
             )
 
+        # Caches Auth0's signing keys, refetching them when they expire or when
+        # a token names a key it does not know (at most once every 30 seconds)
+        self.jwks_client = jwt.PyJWKClient(
+            f"https://{self.auth0_domain}/.well-known/jwks.json",
+            timeout=AUTH0_TIMEOUT_SECONDS,
+        )
+
     def process_request(self, request: HttpRequest) -> Optional[JsonResponse]:
         """
         Process the request and validate the Auth0 JWT token
@@ -93,46 +103,16 @@ class Auth0Middleware(MiddlewareMixin):
         """
         Validate the JWT token using Auth0's public key
         """
-        try:
-            # Get Auth0's public key
-            jwks_url = f"https://{self.auth0_domain}/.well-known/jwks.json"
-            jwks = requests.get(jwks_url).json()
-
-            # Decode the token header to get the key ID
-            unverified_header = jwt.get_unverified_header(token)
-            rsa_key = {}
-
-            for key in jwks["keys"]:
-                if key["kid"] == unverified_header["kid"]:
-                    rsa_key = {
-                        "kty": key["kty"],
-                        "kid": key["kid"],
-                        "use": key["use"],
-                        "n": key["n"],
-                        "e": key["e"],
-                    }
-                    break
-
-            if not rsa_key:
-                raise Exception("Unable to find appropriate key")
-
-            payload = jwt.decode(
-                token,
-                rsa_key,
-                algorithms=["RS256"],
-                audience=self.auth0_audience,
-                issuer=self.auth0_issuer,
-            )
-
-            return payload  # type: ignore
-
-        except JWTError as e:
-            if "expired" in str(e).lower():
-                raise Exception("Token has expired")
-            else:
-                raise Exception(f"Invalid token: {str(e)}")
-        except Exception as e:
-            raise Exception(f"Token validation error: {str(e)}")
+        signing_key = self.jwks_client.get_signing_key_from_jwt(token)
+        payload: Dict[str, Any] = jwt.decode(
+            token,
+            signing_key.key,
+            algorithms=["RS256"],
+            audience=self.auth0_audience,
+            issuer=self.auth0_issuer,
+            options={"require": ["exp", "iss", "aud", "sub"]},
+        )
+        return payload
 
     def _get_or_create_user(self, payload: Dict[str, Any]) -> User:
         """
