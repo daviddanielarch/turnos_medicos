@@ -999,6 +999,10 @@ class PushConfigView(LoginRequiredMixin, View):
         )
 
 
+# Each one is a call on every notifier run, so one user cannot add unlimited
+MAX_PUSH_SUBSCRIPTIONS_PER_USER = 10
+
+
 @method_decorator(csrf_exempt, name="dispatch")
 class PushSubscriptionView(LoginRequiredMixin, View):
     """The browsers where the current user turned on notifications"""
@@ -1036,6 +1040,14 @@ class PushSubscriptionView(LoginRequiredMixin, View):
                 "auth": keys["auth"],
             },
         )
+        # Browsers reinstalled or wiped never unsubscribe, so the oldest makes
+        # room instead of locking the user out
+        oldest = PushSubscription.objects.filter(user=request.user).order_by(
+            "-created_at", "-id"
+        )[MAX_PUSH_SUBSCRIPTIONS_PER_USER:]
+        PushSubscription.objects.filter(
+            id__in=list(oldest.values_list("id", flat=True))
+        ).delete()
         return JsonResponse({"success": True, "message": "Notifications turned on"})
 
     def delete(self, request: HttpRequest) -> JsonResponse:

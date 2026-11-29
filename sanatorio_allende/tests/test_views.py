@@ -2176,6 +2176,31 @@ class TestPushSubscriptions:
         assert not PushSubscription.objects.exists()
 
     @pytest.mark.django_db
+    def test_a_new_browser_past_the_limit_replaces_the_oldest(
+        self, client: Any, evil_client: Any, user: Any, evil_user: Any
+    ) -> None:
+        """So no one can pile up endpoints for every notifier run to call"""
+        self.send(evil_client, "post", self.SUBSCRIPTION)
+        endpoints = [
+            f"https://fcm.googleapis.com/fcm/send/browser-{n}" for n in range(11)
+        ]
+
+        for endpoint in endpoints:
+            response = self.send(
+                client, "post", {**self.SUBSCRIPTION, "endpoint": endpoint}
+            )
+            assert response.status_code == 200
+
+        kept = set(
+            PushSubscription.objects.filter(user=user).values_list(
+                "endpoint", flat=True
+            )
+        )
+        assert kept == set(endpoints[1:])
+        # Someone else's browsers do not count
+        assert PushSubscription.objects.filter(user=evil_user).count() == 1
+
+    @pytest.mark.django_db
     def test_unsubscribe_only_removes_the_users_own(
         self, client: Any, evil_client: Any, user: Any
     ) -> None:
