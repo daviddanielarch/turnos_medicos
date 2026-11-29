@@ -25,6 +25,7 @@ from conftest import (
     TEST_TIPO_TURNO_ID,
     FakeAllende,
 )
+from django.conf import settings
 from django.test import Client, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -2004,8 +2005,17 @@ class TestBookFromNotification:
     @pytest.fixture
     def notified_appointment(self, best_appointment_found: Any, patient: Any) -> Any:
         best_appointment_found.booking_token = "secret-booking-token"
-        best_appointment_found.save(update_fields=["booking_token"])
+        best_appointment_found.booking_token_created_at = timezone.now()
+        best_appointment_found.save(
+            update_fields=["booking_token", "booking_token_created_at"]
+        )
         return best_appointment_found
+
+    @staticmethod
+    def assert_link_refused(response: Any) -> None:
+        """Refused with a reason the service worker can show in a notification"""
+        assert response.status_code in (404, 410)
+        assert response.json()["error"]
 
     @pytest.mark.django_db
     def test_books_the_appointment(self, notified_appointment: Any) -> None:
@@ -2033,8 +2043,112 @@ class TestBookFromNotification:
         with patch("requests.post") as mock_post:
             response = self.book("guessed-token")
 
-        assert response.status_code == 404
+        self.assert_link_refused(response)
         mock_post.assert_not_called()
+
+    @pytest.mark.django_db
+    def test_link_books_only_once(
+        self, notified_appointment: Any, fake_allende: FakeAllende
+    ) -> None:
+        assert self.book("secret-booking-token").status_code == 200
+
+        self.assert_link_refused(self.book("secret-booking-token"))
+        assert fake_allende.bookings == 1
+
+    @pytest.mark.django_db
+    def test_link_does_not_book_after_booking_from_the_app(
+        self, client: Any, notified_appointment: Any, fake_allende: FakeAllende
+    ) -> None:
+        client.post(
+            reverse("sanatorio_allende:api_appointment"),
+            json.dumps({"appointment_id": notified_appointment.id}),
+            content_type="application/json",
+        )
+
+        self.assert_link_refused(self.book("secret-booking-token"))
+        assert fake_allende.bookings == 1
+
+    @pytest.mark.django_db
+    def test_link_does_not_book_again_after_cancelling(
+        self, client: Any, notified_appointment: Any, fake_allende: FakeAllende
+    ) -> None:
+        self.book("secret-booking-token")
+        cancel = client.delete(
+            reverse("sanatorio_allende:api_appointment"),
+            json.dumps({"appointment_id": notified_appointment.id}),
+            content_type="application/json",
+        )
+        assert cancel.status_code == 200
+
+        self.assert_link_refused(self.book("secret-booking-token"))
+        assert fake_allende.bookings == 1
+
+    @pytest.mark.django_db
+    def test_link_does_not_book_a_past_appointment(
+        self, notified_appointment: Any, fake_allende: FakeAllende
+    ) -> None:
+        notified_appointment.datetime = timezone.now() - timedelta(hours=1)
+        notified_appointment.save(update_fields=["datetime"])
+
+        self.assert_link_refused(self.book("secret-booking-token"))
+        assert fake_allende.bookings == 0
+
+    @pytest.mark.django_db
+    def test_link_does_not_book_a_dismissed_appointment(
+        self, notified_appointment: Any, fake_allende: FakeAllende
+    ) -> None:
+        notified_appointment.not_interested = True
+        notified_appointment.save(update_fields=["not_interested"])
+
+        self.assert_link_refused(self.book("secret-booking-token"))
+        assert fake_allende.bookings == 0
+
+    @pytest.mark.django_db
+    def test_link_does_not_book_an_already_booked_appointment(
+        self, notified_appointment: Any, fake_allende: FakeAllende
+    ) -> None:
+        notified_appointment.confirmed = True
+        notified_appointment.save(update_fields=["confirmed"])
+
+        response = self.book("secret-booking-token")
+
+        assert response.status_code == 400
+        assert fake_allende.bookings == 0
+
+    @pytest.mark.django_db
+    def test_old_link_expires(
+        self, notified_appointment: Any, fake_allende: FakeAllende
+    ) -> None:
+        notified_appointment.booking_token_created_at = (
+            timezone.now() - settings.BOOKING_LINK_TTL - timedelta(minutes=1)
+        )
+        notified_appointment.save(update_fields=["booking_token_created_at"])
+
+        self.assert_link_refused(self.book("secret-booking-token"))
+        assert fake_allende.bookings == 0
+
+    @pytest.mark.django_db
+    def test_link_made_before_links_expired_does_not_book(
+        self, notified_appointment: Any, fake_allende: FakeAllende
+    ) -> None:
+        """Tokens from before the lifetime existed have no age, so are not trusted"""
+        notified_appointment.booking_token_created_at = None
+        notified_appointment.save(update_fields=["booking_token_created_at"])
+
+        self.assert_link_refused(self.book("secret-booking-token"))
+        assert fake_allende.bookings == 0
+
+    @pytest.mark.django_db
+    def test_link_just_inside_its_lifetime_still_books(
+        self, notified_appointment: Any, fake_allende: FakeAllende
+    ) -> None:
+        notified_appointment.booking_token_created_at = (
+            timezone.now() - settings.BOOKING_LINK_TTL + timedelta(minutes=1)
+        )
+        notified_appointment.save(update_fields=["booking_token_created_at"])
+
+        assert self.book("secret-booking-token").status_code == 200
+        assert fake_allende.bookings == 1
 
     @pytest.mark.django_db
     def test_only_post_books(self, notified_appointment: Any) -> None:
