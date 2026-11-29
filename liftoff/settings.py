@@ -16,6 +16,7 @@ from pathlib import Path
 import sentry_sdk
 
 from liftoff.credentials_keys import credentials_keys_from
+from liftoff.deployment import allowed_hosts_from
 from liftoff.secret_key import secret_key_from
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -35,7 +36,8 @@ PATIENT_CREDENTIALS_KEYS: list[str] = credentials_keys_from(os.environ)
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = False
 
-ALLOWED_HOSTS = ["*"]
+# Extra hosts, like a custom domain, come from DJANGO_ALLOWED_HOSTS
+ALLOWED_HOSTS = allowed_hosts_from(os.environ)
 
 # Application definition
 
