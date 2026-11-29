@@ -1,16 +1,16 @@
 import { useAuth0 } from "@auth0/auth0-react";
-import { Bell, CalendarCheck, ChevronsUpDown, LogOut, Users } from "lucide-react";
-import { useEffect } from "react";
+import { Bell, CalendarCheck, ChevronsUpDown, CloudOff, LogOut, Users } from "lucide-react";
 import { Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
 import apiService from "./api";
 import Avatar from "./components/Avatar";
+import EmptyState from "./components/EmptyState";
 import Spinner from "./components/Spinner";
 import { formatDocId, prettify } from "./format";
 import Appointments from "./pages/Appointments";
 import Login from "./pages/Login";
 import Patients from "./pages/Patients";
 import Searches from "./pages/Searches";
-import { usePatientContext } from "./patient";
+import { PatientProvider, usePatientContext } from "./patient";
 import { useLogout } from "./useLogout";
 
 const SECTIONS = [
@@ -22,20 +22,55 @@ const SECTIONS = [
 export default function App() {
     const { isLoading, isAuthenticated, getAccessTokenSilently } = useAuth0();
 
-    useEffect(() => {
-        apiService.setCredentialsGetter(async () => ({ accessToken: await getAccessTokenSilently() }));
-    }, [getAccessTokenSilently]);
+    // Set while rendering, not in an effect: PatientProvider's first request
+    // runs in its own effect, which React runs before this component's effects
+    apiService.setCredentialsGetter(async () => ({ accessToken: await getAccessTokenSilently() }));
 
     if (isLoading) {
-        return (
-            <div className="center-screen">
-                <Spinner large />
-            </div>
-        );
+        return <FullScreenSpinner />;
     }
 
     if (!isAuthenticated) {
         return <Login />;
+    }
+
+    return (
+        <PatientProvider>
+            <SignedInApp />
+        </PatientProvider>
+    );
+}
+
+function FullScreenSpinner() {
+    return (
+        <div className="center-screen">
+            <Spinner large />
+        </div>
+    );
+}
+
+/** Waits for the patients and the saved selection, so pages never start without them */
+function SignedInApp() {
+    const { status, reloadPatients } = usePatientContext();
+
+    if (status === "loading") {
+        return <FullScreenSpinner />;
+    }
+
+    if (status === "failed") {
+        return (
+            <div className="center-screen load-error">
+                <EmptyState
+                    icon={CloudOff}
+                    title="No pudimos cargar tus pacientes"
+                    hint="Revisá la conexión e intentá de nuevo."
+                >
+                    <button type="button" className="btn btn-primary" onClick={() => reloadPatients()}>
+                        Reintentar
+                    </button>
+                </EmptyState>
+            </div>
+        );
     }
 
     return (

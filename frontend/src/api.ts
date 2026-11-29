@@ -102,6 +102,8 @@ export interface PatientChanges {
 
 interface PatientsResponse {
     patients: Patient[];
+    // The patient the app works on, kept per user; null when none is
+    selected_patient_id: number | null;
 }
 
 class ApiService {
@@ -209,6 +211,16 @@ class ApiService {
     async patch<T>(endpoint: string, data?: any): Promise<ApiResponse<T>> {
         return this.makeRequest<T>(endpoint, {
             method: 'PATCH',
+            body: data ? JSON.stringify(data) : undefined,
+        });
+    }
+
+    /**
+     * PUT request
+     */
+    async put<T>(endpoint: string, data?: any): Promise<ApiResponse<T>> {
+        return this.makeRequest<T>(endpoint, {
+            method: 'PUT',
             body: data ? JSON.stringify(data) : undefined,
         });
     }
@@ -346,6 +358,13 @@ class ApiService {
      */
     async getPatients() {
         return this.get<PatientsResponse>('/api/patients/');
+    }
+
+    /**
+     * Remember which patient the app works on, or none with null
+     */
+    async selectPatient(patientId: number | null) {
+        return this.put<{ selected_patient_id: number | null }>('/api/patients/selected/', { patient_id: patientId });
     }
 
     /**

@@ -1,10 +1,11 @@
-import { BellOff, Plus, UserX, Users } from "lucide-react";
+import { BellOff, Plus, Users } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useMatch, useNavigate } from "react-router-dom";
 import apiService, { FindAppointment } from "../api";
 import Avatar from "../components/Avatar";
 import EditFindAppointmentModal from "../components/EditFindAppointmentModal";
 import EmptyState from "../components/EmptyState";
+import NoPatientState from "../components/NoPatientState";
 import PageHeader from "../components/PageHeader";
 import PatientChip from "../components/PatientChip";
 import RefreshButton from "../components/RefreshButton";
@@ -94,11 +95,7 @@ export default function Searches() {
         return (
             <div className="page">
                 <PageHeader title={TITLE} />
-                <EmptyState icon={UserX} title="Elegí un paciente" hint="Para ver sus búsquedas, elegí un paciente.">
-                    <Link to="/patients" className="btn btn-soft">
-                        Ir a Pacientes
-                    </Link>
-                </EmptyState>
+                <NoPatientState purpose="ver sus búsquedas" />
             </div>
         );
     }

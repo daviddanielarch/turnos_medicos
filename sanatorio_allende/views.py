@@ -1,5 +1,6 @@
 import json
 import re
+from typing import Optional
 
 import requests
 from django.conf import settings
@@ -24,6 +25,7 @@ from .models import (
     FindAppointment,
     PacienteAllende,
     PushSubscription,
+    SelectedPatient,
 )
 
 
@@ -583,7 +585,13 @@ class PatientListView(LoginRequiredMixin, View):
                 }
             )
 
-        return JsonResponse({"success": True, "patients": patients_data})
+        return JsonResponse(
+            {
+                "success": True,
+                "patients": patients_data,
+                "selected_patient_id": selected_patient_id(request.user),
+            }
+        )
 
     def post(self, request: HttpRequest) -> JsonResponse:
         """Create a new patient"""
@@ -636,6 +644,11 @@ class PatientListView(LoginRequiredMixin, View):
                 },
                 status=400,
             )
+
+        # A new account's first patient is the one the app works on
+        SelectedPatient.objects.get_or_create(
+            user=request.user, defaults={"patient": existing_patient}
+        )
 
         return JsonResponse(
             {
@@ -753,6 +766,45 @@ class PatientListView(LoginRequiredMixin, View):
                 },
                 status=404,
             )
+
+
+def selected_patient_id(user: User) -> Optional[int]:
+    selection = SelectedPatient.objects.filter(user=user).only("patient_id").first()
+    return selection.patient_id if selection else None
+
+
+@method_decorator(csrf_exempt, name="dispatch")
+class SelectedPatientView(LoginRequiredMixin, View):
+    """Remembers which of the user's patients the app works on"""
+
+    def put(self, request: HttpRequest) -> JsonResponse:
+        assert isinstance(request.user, User)
+        try:
+            data = json.loads(request.body)
+        except json.JSONDecodeError:
+            return JsonResponse({"success": False, "error": "Invalid JSON"}, status=400)
+        if not isinstance(data, dict) or "patient_id" not in data:
+            return JsonResponse(
+                {"success": False, "error": "patient_id is required"}, status=400
+            )
+
+        patient_id = data["patient_id"]
+        if patient_id is None:
+            SelectedPatient.objects.filter(user=request.user).delete()
+            return JsonResponse({"success": True, "selected_patient_id": None})
+
+        patient = PacienteAllende.objects.filter(
+            id=patient_id, user=request.user
+        ).first()
+        if patient is None:
+            return JsonResponse(
+                {"success": False, "error": "Patient not found"}, status=404
+            )
+
+        SelectedPatient.objects.update_or_create(
+            user=request.user, defaults={"patient": patient}
+        )
+        return JsonResponse({"success": True, "selected_patient_id": patient.id})
 
 
 @method_decorator(csrf_exempt, name="dispatch")

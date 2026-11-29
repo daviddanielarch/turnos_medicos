@@ -1,5 +1,6 @@
 import { Bell, CircleCheck, LogOut, Pencil, Plus, Trash2, Users } from "lucide-react";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { showAlert } from "../alert";
 import apiService, { Patient } from "../api";
 import Avatar, { AvatarTone } from "../components/Avatar";
@@ -22,40 +23,23 @@ const AVATAR_TONES: AvatarTone[] = ["primary", "success", "warning"];
 
 /** The user's patients: pick the one the app works on, add, edit and delete them */
 export default function Patients() {
-    const [patients, setPatients] = useState<Patient[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [showAddModal, setShowAddModal] = useState(false);
+    // ?agregar opens the add form, e.g. from the first-patient prompt of a new account
+    const [searchParams, setSearchParams] = useSearchParams();
+    const [showAddModal, setShowAddModal] = useState(searchParams.has("agregar"));
     const [deletingPatientId, setDeletingPatientId] = useState<number | null>(null);
     const [editingPatient, setEditingPatient] = useState<Patient | null>(null);
     const [formData, setFormData] = useState(EMPTY_FORM);
     const [submitting, setSubmitting] = useState(false);
-    const { selectedPatient, setSelectedPatient } = usePatientContext();
+    const { patients, selectedPatient, selectPatient, reloadPatients } = usePatientContext();
+    const navigate = useNavigate();
     const logout = useLogout();
 
-    const loadPatients = useCallback(async () => {
-        try {
-            const response = await apiService.getPatients();
-            if (response.success && response.data?.patients) {
-                setPatients(response.data.patients);
-            } else {
-                console.error("Failed to load patients:", response.error);
-                showAlert("Error", "No se pudieron cargar los pacientes");
-            }
-        } catch (error) {
-            console.error("Error loading patients:", error);
-            showAlert("Error", "Error al cargar los pacientes");
-        }
-    }, []);
-
-    useEffect(() => {
-        loadPatients().finally(() => setLoading(false));
-    }, [loadPatients]);
-
-    useRefreshOnFocus(loadPatients);
+    useRefreshOnFocus(reloadPatients);
 
     const closeAddModal = () => {
         setShowAddModal(false);
         setFormData(EMPTY_FORM);
+        if (searchParams.has("agregar")) setSearchParams({}, { replace: true });
     };
 
     const handleAddPatient = async (event: FormEvent) => {
@@ -69,9 +53,15 @@ export default function Patients() {
         try {
             const response = await apiService.createPatient(formData);
             if (response.success) {
-                showAlert("Éxito", "Paciente agregado correctamente");
+                const isFirstPatient = patients.length === 0;
                 closeAddModal();
-                loadPatients();
+                await reloadPatients();
+                // The backend selects a new account's first patient; its next step is a search
+                if (isFirstPatient) {
+                    navigate("/searches/new");
+                } else {
+                    showAlert("Listo", "Paciente agregado.");
+                }
             } else if (response.error === "Invalid credentials") {
                 showAlert("Credenciales inválidas", "Revisá el DNI y la contraseña.");
             } else {
@@ -90,12 +80,8 @@ export default function Patients() {
         try {
             const response = await apiService.deletePatient(patient.id);
             if (response.success) {
-                showAlert("Éxito", "Paciente eliminado correctamente");
-                // The deleted patient can no longer be the one the app works on
-                if (selectedPatient?.id === patient.id) {
-                    setSelectedPatient(null);
-                }
-                loadPatients();
+                // The backend also drops the selection if it was this patient
+                await reloadPatients();
             } else {
                 showAlert("Error", response.error || "Error al eliminar paciente");
             }
@@ -115,7 +101,7 @@ export default function Patients() {
     };
 
     const handleSelectPatient = (patient: Patient) => {
-        setSelectedPatient(selectedPatient?.id === patient.id ? null : patient);
+        selectPatient(selectedPatient?.id === patient.id ? null : patient);
     };
 
     return (
@@ -127,13 +113,17 @@ export default function Patients() {
                 </button>
             </PageHeader>
 
-            {loading ? (
-                <div className="loading">
-                    <Spinner large />
-                    Cargando pacientes...
-                </div>
-            ) : patients.length === 0 ? (
-                <EmptyState icon={Users} title="Todavía no hay pacientes" hint="Agregá un paciente con su DNI y su contraseña de Allende para empezar." />
+            {patients.length === 0 ? (
+                <EmptyState
+                    icon={Users}
+                    title="Todavía no hay pacientes"
+                    hint="Agregá un paciente con su DNI y su contraseña de Allende para empezar a buscar turnos."
+                >
+                    <button type="button" className="btn btn-primary" onClick={() => setShowAddModal(true)}>
+                        <Plus size={18} strokeWidth={2.5} />
+                        Agregar paciente
+                    </button>
+                </EmptyState>
             ) : (
                 <ul className="list">
                     {patients.map((patient, index) => (
@@ -223,7 +213,7 @@ export default function Patients() {
                 onClose={() => setEditingPatient(null)}
                 onSaved={() => {
                     setEditingPatient(null);
-                    loadPatients();
+                    reloadPatients();
                 }}
             />
         </div>

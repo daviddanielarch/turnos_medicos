@@ -1031,6 +1031,140 @@ class TestPatientListView:
         assert response.status_code == 404
 
 
+def valid_allende_credentials() -> Any:
+    """Patches Allende's login so any DNI and password are accepted"""
+    response = MagicMock(status_code=200)
+    response.json.return_value = {"Access_token": "token", "Error": ""}
+    return patch("sanatorio_allende.allende_api.requests.post", return_value=response)
+
+
+def get_selected_patient_id(client: Any) -> Any:
+    response = client.get(reverse("sanatorio_allende:api_patients"))
+    assert response.status_code == 200
+    return json.loads(response.content)["selected_patient_id"]
+
+
+def select_patient(client: Any, patient_id: Any) -> Any:
+    return client.put(
+        reverse("sanatorio_allende:api_selected_patient"),
+        json.dumps({"patient_id": patient_id}),
+        content_type="application/json",
+    )
+
+
+def create_patient(client: Any, docid: str) -> Any:
+    with valid_allende_credentials():
+        response = client.post(
+            reverse("sanatorio_allende:api_patients"),
+            json.dumps({"name": "Nuevo", "docid": docid, "password": "secret"}),
+            content_type="application/json",
+        )
+    assert response.status_code == 200
+    return json.loads(response.content)["patient_id"]
+
+
+class TestSelectedPatient:
+    """The patient the app works on is kept per user, so it survives a login"""
+
+    @pytest.mark.django_db
+    def test_a_new_account_has_no_patients_and_no_selection(self, client: Any) -> None:
+        response = client.get(reverse("sanatorio_allende:api_patients"))
+
+        data = json.loads(response.content)
+        assert data["patients"] == []
+        assert data["selected_patient_id"] is None
+
+    @pytest.mark.django_db
+    def test_the_first_patient_added_becomes_the_selected_one(
+        self, client: Any
+    ) -> None:
+        first = create_patient(client, "11111111")
+        create_patient(client, "22222222")
+
+        assert get_selected_patient_id(client) == first
+
+    @pytest.mark.django_db
+    def test_selecting_a_patient_is_remembered(self, client: Any, patient: Any) -> None:
+        response = select_patient(client, patient.id)
+
+        assert response.status_code == 200
+        assert json.loads(response.content)["selected_patient_id"] == patient.id
+        assert get_selected_patient_id(client) == patient.id
+
+    @pytest.mark.django_db
+    def test_selecting_another_patient_replaces_the_selection(
+        self, client: Any, patient: Any
+    ) -> None:
+        other = create_patient(client, "33333333")
+        select_patient(client, patient.id)
+
+        select_patient(client, other)
+
+        assert get_selected_patient_id(client) == other
+
+    @pytest.mark.django_db
+    def test_selecting_nobody_clears_the_selection(
+        self, client: Any, patient: Any
+    ) -> None:
+        select_patient(client, patient.id)
+
+        response = select_patient(client, None)
+
+        assert response.status_code == 200
+        assert get_selected_patient_id(client) is None
+
+    @pytest.mark.django_db
+    def test_deleting_the_selected_patient_clears_the_selection(
+        self, client: Any, patient: Any
+    ) -> None:
+        select_patient(client, patient.id)
+
+        client.delete(
+            reverse("sanatorio_allende:api_patients"),
+            json.dumps({"patient_id": patient.id}),
+            content_type="application/json",
+        )
+
+        assert get_selected_patient_id(client) is None
+
+    @pytest.mark.django_db
+    def test_cannot_select_another_users_patient(
+        self, evil_client: Any, patient: Any
+    ) -> None:
+        response = select_patient(evil_client, patient.id)
+
+        assert response.status_code == 404
+        assert get_selected_patient_id(evil_client) is None
+
+    @pytest.mark.django_db
+    def test_each_user_has_their_own_selection(
+        self, client: Any, evil_client: Any, patient: Any
+    ) -> None:
+        select_patient(client, patient.id)
+
+        assert get_selected_patient_id(evil_client) is None
+
+    @pytest.mark.django_db
+    def test_rejects_a_body_without_patient_id(self, client: Any) -> None:
+        response = client.put(
+            reverse("sanatorio_allende:api_selected_patient"),
+            json.dumps({}),
+            content_type="application/json",
+        )
+
+        assert response.status_code == 400
+
+    @pytest.mark.django_db
+    def test_rejects_invalid_json(self, client: Any) -> None:
+        response = client.put(
+            reverse("sanatorio_allende:api_selected_patient"),
+            "not json",
+            content_type="application/json",
+        )
+
+        assert response.status_code == 400
+
+
 class TestConfirmAppointmentView:
     """Test cases for ConfirmAppointmentView"""
 
