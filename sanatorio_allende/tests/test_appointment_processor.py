@@ -140,3 +140,5 @@ class TestAppointmentProcessor:
         assert result.action == AppointmentAction.REMOVE_EXISTING
         assert result.should_notify is True
         assert result.notification_type == NotificationType.LOST
+        # The lost appointment's time, for its notification
+        assert result.previous_datetime == existing_appointment

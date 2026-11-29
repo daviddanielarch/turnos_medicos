@@ -118,7 +118,7 @@ class AppointmentProcessor:
             return AppointmentComparisonResult(
                 action=AppointmentAction.REMOVE_EXISTING,
                 new_datetime=None,
-                previous_datetime=None,
+                previous_datetime=current_best_datetime,
                 should_notify=True,
                 notification_type=NotificationType.LOST,
             )
@@ -204,18 +204,3 @@ class AppointmentProcessor:
             id_plantilla_turno=id_plantilla_turno,
             id_item_plantilla=id_item_plantilla,
         )
-
-    @classmethod
-    def format_appointment_datetime(
-        cls, appointment_datetime: datetime.datetime
-    ) -> str:
-        """
-        Format appointment datetime for display
-
-        Args:
-            appointment_datetime: The datetime to format
-
-        Returns:
-            Formatted datetime string
-        """
-        return appointment_datetime.strftime("%d/%m/%Y %H:%M")
