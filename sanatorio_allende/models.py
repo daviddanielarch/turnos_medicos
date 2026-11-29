@@ -82,6 +82,11 @@ class BestAppointmentFound(models.Model):
     id_tipo_recurso = models.IntegerField()
     doctor_name = models.CharField(max_length=255)
 
+    # Secret behind the Reservar button of the ntfy notification. A new one is
+    # made whenever the appointment changes, so an old button cannot book a
+    # time other than the one it announced.
+    booking_token = models.CharField(max_length=64, unique=True, null=True, blank=True)
+
     # Fields for appointment confirmation
     duracion_individual = models.IntegerField(null=True, blank=True)
     id_plantilla_turno = models.IntegerField(null=True, blank=True)

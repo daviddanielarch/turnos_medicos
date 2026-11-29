@@ -1,5 +1,5 @@
 import datetime
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from django.contrib.auth.models import User
 
@@ -8,7 +8,7 @@ from sanatorio_allende.services.appointment_processor import (
     AppointmentProcessor,
     NotificationType,
 )
-from sanatorio_allende.services.ntfy import send_ntfy
+from sanatorio_allende.services.ntfy import reservar_button, send_ntfy
 from sanatorio_allende.services.push_notifications import PushNotificationService
 
 
@@ -23,6 +23,7 @@ class AppointmentNotificationService:
         notification_type: NotificationType,
         user: User,
         ntfy_topic: str = "",
+        booking_token: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Send push notification for appointment updates
@@ -33,6 +34,7 @@ class AppointmentNotificationService:
             message_type: Type of message ("new", "lost", etc.)
             user: The user to send notification to
             ntfy_topic: The patient's ntfy.sh topic to also publish to, if any
+            booking_token: When given, the ntfy message gets a Reservar button
 
         Returns:
             Dictionary with notification result
@@ -80,7 +82,12 @@ class AppointmentNotificationService:
         )
 
         if ntfy_topic:
-            ntfy_result = send_ntfy(ntfy_topic, push_title, body)
+            ntfy_result = send_ntfy(
+                ntfy_topic,
+                push_title,
+                body,
+                actions=[reservar_button(booking_token)] if booking_token else None,
+            )
             print(
                 "ntfy notification sent"
                 if ntfy_result.success

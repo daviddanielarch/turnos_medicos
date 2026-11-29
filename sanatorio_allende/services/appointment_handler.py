@@ -163,7 +163,7 @@ class AppointmentHandler:
             assert isinstance(comparison_result.new_datetime, datetime)
             assert appointment_data.doctor is not None
 
-            BestAppointmentRepository.create_best_appointment(
+            best_appointment = BestAppointmentRepository.create_best_appointment(
                 appointment_to_find,
                 patient,
                 comparison_result.new_datetime,
@@ -188,7 +188,7 @@ class AppointmentHandler:
             )
             assert isinstance(best_appointment_so_far, BestAppointmentFound)
 
-            BestAppointmentRepository.update_best_appointment(
+            best_appointment = BestAppointmentRepository.update_best_appointment(
                 best_appointment_so_far,
                 comparison_result.new_datetime,
                 doctor=appointment_data.doctor,
@@ -239,6 +239,12 @@ class AppointmentHandler:
                 comparison_result.notification_type,
                 user,
                 ntfy_topic=patient.ntfy_topic,
+                booking_token=(
+                    best_appointment.booking_token
+                    if comparison_result.action
+                    in (AppointmentAction.CREATE_NEW, AppointmentAction.UPDATE_EXISTING)
+                    else None
+                ),
             )
             AppointmentNotificationService.log_notification_result(
                 push_result, appointment_data, comparison_result.notification_type

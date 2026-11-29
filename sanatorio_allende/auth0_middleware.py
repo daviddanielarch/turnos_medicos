@@ -12,6 +12,20 @@ from jose import JWTError, jwt
 
 UserModel = get_user_model()
 
+# Paths reachable without an Auth0 token
+PUBLIC_PATHS = [
+    "/admin/",
+    "/login",
+    "/auth/callback/",
+    # The Reservar button of an ntfy notification: its secret token is the
+    # credential, since the ntfy app cannot log in to Auth0
+    "/api/appointment/book/",
+]
+
+
+def is_public_path(path: str) -> bool:
+    return any(path.startswith(public_path) for public_path in PUBLIC_PATHS)
+
 
 class Auth0Middleware(MiddlewareMixin):
     """
@@ -48,7 +62,7 @@ class Auth0Middleware(MiddlewareMixin):
         Process the request and validate the Auth0 JWT token
         """
         # Skip authentication for certain paths (optional)
-        if self._should_skip_auth(request.path):
+        if is_public_path(request.path):
             return None
         # Get the Authorization header
         auth_header = request.headers.get("Authorization")
@@ -74,17 +88,6 @@ class Auth0Middleware(MiddlewareMixin):
         except Exception as e:
             logging.error(traceback.format_exc())
             return JsonResponse({"error": f"Token validation failed."}, status=401)
-
-    def _should_skip_auth(self, path: str) -> bool:
-        """
-        Define paths that don't require authentication
-        """
-        skip_paths = [
-            "/admin/",
-            "/login",
-            "/auth/callback/",
-        ]
-        return any(path.startswith(skip_path) for skip_path in skip_paths)
 
     def _validate_token(self, token: str) -> Dict[str, Any]:
         """

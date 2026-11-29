@@ -1,3 +1,4 @@
+import secrets
 from datetime import datetime
 from typing import List, Optional
 
@@ -118,6 +119,7 @@ class BestAppointmentRepository:
             duracion_individual=duracion_individual,
             id_plantilla_turno=id_plantilla_turno,
             id_item_plantilla=id_item_plantilla,
+            booking_token=new_booking_token(),
         )
 
     @classmethod
@@ -145,6 +147,7 @@ class BestAppointmentRepository:
             Updated BestAppointmentFound object
         """
         best_appointment.datetime = new_datetime
+        best_appointment.booking_token = new_booking_token()
         best_appointment.id_recurso = doctor.id_recurso
         best_appointment.id_tipo_recurso = doctor.id_tipo_recurso
         best_appointment.doctor_name = doctor.name
@@ -163,6 +166,7 @@ class BestAppointmentRepository:
                 "duracion_individual",
                 "id_plantilla_turno",
                 "id_item_plantilla",
+                "booking_token",
             ]
         )
         return best_appointment
@@ -182,3 +186,8 @@ class BestAppointmentRepository:
             patient=best_appointment.patient,
             datetime__lte=best_appointment.datetime,
         ).delete()
+
+
+def new_booking_token() -> str:
+    """Unguessable, so whoever has it is whoever got the notification"""
+    return secrets.token_urlsafe(32)

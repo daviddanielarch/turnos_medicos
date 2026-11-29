@@ -189,3 +189,8 @@ sentry_sdk.init(
     profile_session_sample_rate=1.0,
     profile_lifecycle="trace",
 )
+
+# Where the backend is reachable from outside, for links sent in notifications
+BACKEND_PUBLIC_URL = os.environ.get(
+    "BACKEND_PUBLIC_URL", "https://turnos-medicos.up.railway.app"
+).rstrip("/")

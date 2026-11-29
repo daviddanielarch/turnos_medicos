@@ -1,7 +1,7 @@
 import json
 from datetime import timedelta
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 import requests
@@ -25,9 +25,11 @@ from conftest import (
     TEST_TIPO_TURNO_ID,
     FakeAllende,
 )
+from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
+from sanatorio_allende.auth0_middleware import is_public_path
 from sanatorio_allende.models import (
     BestAppointmentFound,
     DeviceRegistration,
@@ -1206,10 +1208,11 @@ class TestConfirmAppointmentView:
         assert best_appointment_found.confirmed_at is None
 
     @pytest.mark.django_db
+    @patch("sanatorio_allende.allende_api.requests.post")
     def test_post_confirm_appointment_for_other_user(
-        self, evil_client: Any, best_appointment_found: Any
+        self, mock_post: Any, evil_client: Any, best_appointment_found: Any
     ) -> None:
-        """Test POST request for an appointment belonging to another user"""
+        """Another user's appointment is never booked, not even attempted"""
         url = reverse("sanatorio_allende:api_appointment")
         data = {"appointment_id": best_appointment_found.id}
         response = evil_client.post(
@@ -1217,6 +1220,9 @@ class TestConfirmAppointmentView:
         )
 
         assert response.status_code == 401
+        mock_post.assert_not_called()
+        best_appointment_found.refresh_from_db()
+        assert best_appointment_found.confirmed is False
 
     @pytest.mark.django_db
     @patch("sanatorio_allende.allende_api.requests.post")
@@ -1918,3 +1924,100 @@ class TestEditPatient:
         )
 
         assert response.status_code == 400
+
+
+def routed_post(allende_booking: dict) -> Any:
+    """Stands in for requests.post: Allende's booking endpoint and ntfy.sh"""
+    published: list = []
+
+    def post(url: str, **kwargs: Any) -> MagicMock:
+        response = MagicMock()
+        response.status_code = 200
+        response.ok = True
+        if url.endswith("turnos/Asignar"):
+            response.json.return_value = allende_booking
+        elif url == "https://ntfy.sh":
+            published.append(kwargs["json"])
+        else:
+            raise AssertionError(f"Unexpected POST to {url}")
+        return response
+
+    post.published = published  # type: ignore[attr-defined]
+    return post
+
+
+class TestBookFromNotification:
+    """The Reservar button in an ntfy notification books with just its link"""
+
+    @staticmethod
+    def book(token: str) -> Any:
+        # No login: the ntfy app calls the link on its own
+        return Client().post(
+            reverse("sanatorio_allende:api_book_from_notification", args=[token])
+        )
+
+    @pytest.fixture
+    def notified_appointment(self, best_appointment_found: Any, patient: Any) -> Any:
+        best_appointment_found.booking_token = "secret-booking-token"
+        best_appointment_found.save(update_fields=["booking_token"])
+        patient.ntfy_topic = "turnos-juan"
+        patient.save(update_fields=["ntfy_topic"])
+        return best_appointment_found
+
+    @pytest.mark.django_db
+    def test_books_the_appointment_and_reports_it_on_ntfy(
+        self, notified_appointment: Any
+    ) -> None:
+        post = routed_post({"Entidad": {"Id": TEST_CONFIRMED_ID_TURNO}})
+        with patch("requests.post", side_effect=post):
+            response = self.book("secret-booking-token")
+
+        assert response.status_code == 200
+        notified_appointment.refresh_from_db()
+        assert notified_appointment.confirmed is True
+        assert notified_appointment.confirmed_id_turno == TEST_CONFIRMED_ID_TURNO
+        [report] = post.published
+        assert report["topic"] == "turnos-juan"
+        assert "reservado" in report["title"].lower()
+
+    @pytest.mark.django_db
+    def test_rejected_booking_reports_allendes_reason_on_ntfy(
+        self, notified_appointment: Any
+    ) -> None:
+        post = routed_post({"IsOk": False, "Message": "El turno ya fue asignado"})
+        with patch("requests.post", side_effect=post):
+            response = self.book("secret-booking-token")
+
+        assert response.status_code == 400
+        notified_appointment.refresh_from_db()
+        assert notified_appointment.confirmed is False
+        [report] = post.published
+        assert "El turno ya fue asignado" in report["message"]
+
+    @pytest.mark.django_db
+    def test_unknown_link_books_nothing(self, notified_appointment: Any) -> None:
+        with patch("requests.post") as mock_post:
+            response = self.book("guessed-token")
+
+        assert response.status_code == 404
+        mock_post.assert_not_called()
+
+    @pytest.mark.django_db
+    def test_only_post_books(self, notified_appointment: Any) -> None:
+        response = Client().get(
+            reverse(
+                "sanatorio_allende:api_book_from_notification",
+                args=["secret-booking-token"],
+            )
+        )
+
+        assert response.status_code == 405
+
+    def test_link_is_reachable_without_an_auth0_login(self) -> None:
+        link = reverse(
+            "sanatorio_allende:api_book_from_notification", args=["any-token"]
+        )
+
+        assert is_public_path(link)
+        # The app's own booking endpoint still needs the login
+        assert not is_public_path(reverse("sanatorio_allende:api_appointment"))
