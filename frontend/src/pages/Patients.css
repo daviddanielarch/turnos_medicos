@@ -39,3 +39,26 @@
     font-weight: 500;
     text-align: left;
 }
+
+.settings-row {
+    padding: 14px 16px;
+}
+
+.settings-action {
+    width: 100%;
+    min-height: 52px;
+    gap: 12px;
+    padding: 0 16px;
+    border-top: none;
+    border-left: none;
+    border-right: none;
+    background: transparent;
+    color: var(--primary-ink);
+    font-size: 15px;
+    font-weight: 500;
+    text-align: left;
+}
+
+.settings-action:hover:not(:disabled) {
+    background: #f7f8fe;
+}

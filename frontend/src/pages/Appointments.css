@@ -1,18 +1,26 @@
-.push-card {
-    padding: 16px;
-}
-
-.push-card-title {
+/* Turn-on nudge: text beside the icon, the button below it on phones */
+.notify-prompt {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--primary-ink);
+    gap: 12px;
+    padding: 14px 16px;
+    border-color: #d9dcf5;
+    background: #f7f8fe;
 }
 
-.push-card-hint {
-    margin: 6px 0 12px;
+.notify-prompt .row-text {
+    flex: 1 1 220px;
+}
+
+.notify-prompt-action {
+    flex: 1 0 100%;
+}
+
+@media (min-width: 900px) {
+    .notify-prompt-action {
+        flex: none;
+    }
 }
 
 .appointment-group {

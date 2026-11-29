@@ -7,6 +7,7 @@ import EditPatientModal from "../components/EditPatientModal";
 import EmptyState from "../components/EmptyState";
 import Menu from "../components/Menu";
 import Modal from "../components/Modal";
+import NotificationsSettings from "../components/NotificationsSettings";
 import PageHeader from "../components/PageHeader";
 import Spinner from "../components/Spinner";
 import { formatDocId, prettify } from "../format";
@@ -149,6 +150,8 @@ export default function Patients() {
                     ))}
                 </ul>
             )}
+
+            <NotificationsSettings />
 
             <section className="mobile-only" aria-labelledby="account-title">
                 <h2 className="section-label" id="account-title">

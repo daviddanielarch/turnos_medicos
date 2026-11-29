@@ -6,7 +6,7 @@ import apiService, { ApiResponse } from "../api";
 import EmptyState from "../components/EmptyState";
 import PageHeader from "../components/PageHeader";
 import PatientChip from "../components/PatientChip";
-import PushNotificationsCard from "../components/PushNotificationsCard";
+import NotificationsPrompt from "../components/NotificationsPrompt";
 import RefreshButton from "../components/RefreshButton";
 import Spinner from "../components/Spinner";
 import { appointmentDate, prettify } from "../format";
@@ -147,7 +147,7 @@ export default function Appointments() {
                 <PatientChip />
             </PageHeader>
 
-            <PushNotificationsCard />
+            <NotificationsPrompt />
 
             {loading ? (
                 <div className="loading">
