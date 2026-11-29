@@ -1,0 +1,170 @@
+.push-card {
+    padding: 16px;
+}
+
+.push-card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--primary-ink);
+}
+
+.push-card-hint {
+    margin: 6px 0 12px;
+}
+
+.appointment-group {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+/* Phones: date badge beside the details, actions across the bottom */
+.appointment {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+    grid-template-areas:
+        "date when"
+        "date who"
+        "actions actions";
+    column-gap: 14px;
+    row-gap: 3px;
+    padding: 16px;
+}
+
+.date-badge {
+    grid-area: date;
+    align-self: start;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px 0;
+    border-radius: var(--radius);
+    background: var(--primary-soft);
+}
+
+.date-badge-month {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+}
+
+.date-badge-day {
+    font-size: 24px;
+    line-height: 28px;
+    font-weight: 700;
+    color: var(--text);
+}
+
+.date-badge-weekday {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+
+.appointment-when {
+    grid-area: when;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.appointment-time {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+.appointment-relative {
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: var(--neutral-soft);
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.appointment-who {
+    grid-area: who;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+
+.appointment-meta {
+    font-size: 14px;
+    color: var(--text-muted);
+}
+
+.appointment-location {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.appointment-location svg {
+    flex-shrink: 0;
+}
+
+.appointment-actions {
+    grid-area: actions;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+/* On phones the main action comes first and takes the room */
+.appointment-book {
+    order: -1;
+    flex: 1;
+}
+
+/* Desktop: one row per appointment, actions on the right */
+@media (min-width: 900px) {
+    .appointment {
+        grid-template-columns: 56px 104px minmax(0, 1fr) auto;
+        grid-template-areas: "date when who actions";
+        align-items: center;
+        column-gap: 20px;
+        padding: 14px 20px;
+    }
+
+    .date-badge {
+        align-self: center;
+        padding: 7px 0;
+    }
+
+    .date-badge-day {
+        font-size: 22px;
+        line-height: 26px;
+    }
+
+    .appointment-when {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+    }
+
+    .appointment-relative {
+        padding: 0;
+        background: none;
+        font-size: 13px;
+    }
+
+    .appointment-actions {
+        justify-content: flex-end;
+        margin-top: 0;
+    }
+
+    .appointment-book {
+        order: 0;
+        flex: none;
+    }
+}

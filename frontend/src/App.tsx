@@ -1,14 +1,23 @@
 import { useAuth0 } from "@auth0/auth0-react";
+import { Bell, CalendarCheck, ChevronsUpDown, LogOut, Users } from "lucide-react";
 import { useEffect } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
 import apiService from "./api";
-import Navigation from "./components/Navigation";
+import Avatar from "./components/Avatar";
 import Spinner from "./components/Spinner";
-import ActiveSearches from "./pages/ActiveSearches";
-import BestAppointments from "./pages/BestAppointments";
+import { formatDocId, prettify } from "./format";
+import Appointments from "./pages/Appointments";
 import Login from "./pages/Login";
 import Patients from "./pages/Patients";
-import Search from "./pages/Search";
+import Searches from "./pages/Searches";
+import { usePatientContext } from "./patient";
+import { useLogout } from "./useLogout";
+
+const SECTIONS = [
+    { to: "/", label: "Turnos", icon: CalendarCheck },
+    { to: "/searches", label: "Búsquedas", icon: Bell },
+    { to: "/patients", label: "Pacientes", icon: Users },
+];
 
 export default function App() {
     const { isLoading, isAuthenticated, getAccessTokenSilently } = useAuth0();
@@ -30,17 +39,67 @@ export default function App() {
     }
 
     return (
-        <div className="app">
+        <div className="shell">
             <Navigation />
-            <main className="app-content">
+            <main className="shell-main">
                 <Routes>
-                    <Route path="/" element={<ActiveSearches />} />
-                    <Route path="/search" element={<Search />} />
-                    <Route path="/best-appointments" element={<BestAppointments />} />
+                    <Route path="/" element={<Appointments />} />
+                    <Route path="/searches" element={<Searches />} />
+                    <Route path="/searches/new" element={<Searches />} />
                     <Route path="/patients" element={<Patients />} />
                     <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
             </main>
         </div>
+    );
+}
+
+/** Bottom tab bar on phones; on desktop a sidebar that also holds the patient and sign out */
+function Navigation() {
+    const { selectedPatient } = usePatientContext();
+    const logout = useLogout();
+
+    return (
+        <nav className="nav" aria-label="Secciones">
+            <div className="brand desktop-only">
+                <span className="brand-mark">
+                    <CalendarCheck size={18} />
+                </span>
+                Turnos
+            </div>
+
+            {selectedPatient && (
+                <Link to="/patients" className="nav-patient desktop-only" aria-label="Cambiar paciente">
+                    <Avatar name={prettify(selectedPatient.name)} tone="solid" size="medium" />
+                    <span className="nav-patient-text">
+                        <span className="row-title">{prettify(selectedPatient.name)}</span>
+                        <span className="row-meta">DNI {formatDocId(selectedPatient.docid)}</span>
+                    </span>
+                    <ChevronsUpDown size={16} color="var(--text-muted)" />
+                </Link>
+            )}
+
+            <div className="nav-links">
+                {SECTIONS.map(({ to, label, icon: Icon }) => (
+                    <NavLink
+                        key={to}
+                        to={to}
+                        end={to === "/"}
+                        className={({ isActive }) => `nav-link${isActive ? " nav-link-active" : ""}`}
+                    >
+                        <span className="nav-icon">
+                            <Icon size={20} />
+                        </span>
+                        {label}
+                    </NavLink>
+                ))}
+            </div>
+
+            <div className="nav-spacer desktop-only" />
+            <button type="button" className="nav-logout desktop-only" onClick={logout}>
+                <LogOut size={18} />
+                Cerrar sesión
+            </button>
+        </nav>
     );
 }

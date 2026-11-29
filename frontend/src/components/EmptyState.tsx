@@ -1,11 +1,23 @@
 import { LucideIcon } from "lucide-react";
+import { ReactNode } from "react";
 
-export default function EmptyState({ icon: Icon, title, hint }: { icon: LucideIcon; title: string; hint?: string }) {
+interface Props {
+    icon: LucideIcon;
+    title: string;
+    hint?: string;
+    // An optional call to action under the hint
+    children?: ReactNode;
+}
+
+export default function EmptyState({ icon: Icon, title, hint, children }: Props) {
     return (
         <div className="card empty-state">
-            <Icon size={48} color="#d1d5db" />
+            <span className="empty-icon">
+                <Icon size={26} />
+            </span>
             <div className="empty-title">{title}</div>
             {hint && <div className="empty-hint">{hint}</div>}
+            {children}
         </div>
     );
 }

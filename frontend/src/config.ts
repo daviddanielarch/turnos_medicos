@@ -9,22 +9,23 @@ export const AUTH0_CONFIG = {
     scope: "openid profile email",
 } as const;
 
-export const COLORS = {
-    PRIMARY: "#959de1",
-} as const;
-
 export interface TimeframeOption {
     value: string;
+    // Short, for the segmented picker
     label: string;
+    // Reads after "un turno …", e.g. "en las próximas 2 semanas"
+    description: string;
 }
 
 // How far ahead an appointment may be for the search to report it
 export const TIMEFRAME_OPTIONS: TimeframeOption[] = [
-    { value: "anytime", label: "Cualquier momento" },
-    { value: "1 week", label: "1 semana" },
-    { value: "2 weeks", label: "2 semanas" },
-    { value: "3 weeks", label: "3 semanas" },
+    { value: "1 week", label: "1 sem", description: "en la próxima semana" },
+    { value: "2 weeks", label: "2 sem", description: "en las próximas 2 semanas" },
+    { value: "3 weeks", label: "3 sem", description: "en las próximas 3 semanas" },
+    { value: "anytime", label: "Sin límite", description: "en cualquier fecha" },
 ];
 
-export const timeframeLabel = (value: string) =>
-    TIMEFRAME_OPTIONS.find((option) => option.value === value)?.label ?? value;
+export const DEFAULT_TIMEFRAME = "anytime";
+
+export const timeframeDescription = (value: string) =>
+    TIMEFRAME_OPTIONS.find((option) => option.value === value)?.description ?? value;

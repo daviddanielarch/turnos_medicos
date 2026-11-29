@@ -2,6 +2,7 @@ import { Bell, Download, KeyRound, LucideIcon, Send, Shuffle } from "lucide-reac
 import { FormEvent, useEffect, useState } from "react";
 import { showAlert } from "../alert";
 import apiService, { Patient, PatientChanges } from "../api";
+import { prettify } from "../format";
 import Modal from "./Modal";
 import Spinner from "./Spinner";
 
@@ -91,12 +92,18 @@ export default function EditPatientModal({ patient, onClose, onSaved }: Props) {
     return (
         <Modal
             open
-            title={patient.name}
+            title={prettify(patient.name)}
             onClose={onClose}
             footer={
-                <button type="submit" form={FORM_ID} className="btn btn-primary" disabled={!hasChanges || busy !== null}>
-                    {busy === "save" ? <Spinner light /> : "Guardar"}
-                </button>
+                <>
+                    <button type="button" className="btn btn-secondary" onClick={onClose}>
+                        Cancelar
+                    </button>
+                    <button type="submit" form={FORM_ID} className="btn btn-primary" disabled={!hasChanges || busy !== null}>
+                        {busy === "save" && <Spinner light />}
+                        Guardar
+                    </button>
+                </>
             }
         >
             <form id={FORM_ID} onSubmit={save}>
@@ -125,7 +132,7 @@ export default function EditPatientModal({ patient, onClose, onSaved }: Props) {
                     {checksWithAllende && <span className="hint">Al guardar se verifican con Allende.</span>}
                 </label>
 
-                <SectionTitle icon={Bell} title="Notificaciones por ntfy" spaced />
+                <SectionTitle icon={Bell} title="Avisos por ntfy" />
                 <label className="field">
                     <span className="label">Canal de ntfy.sh</span>
                     <input
@@ -145,19 +152,19 @@ export default function EditPatientModal({ patient, onClose, onSaved }: Props) {
                     {/* Web Crypto's randomUUID is a secure random generator, so the channel cannot be guessed */}
                     <button
                         type="button"
-                        className="btn btn-block"
+                        className="btn btn-secondary btn-block"
                         onClick={() => setNtfyTopic(crypto.randomUUID())}
                         disabled={busy !== null}
                     >
                         <Shuffle size={16} color="var(--primary)" />
                         Generar canal aleatorio
                     </button>
-                    <a className="btn btn-block" href={NTFY_PLAY_STORE_URL} target="_blank" rel="noopener noreferrer">
+                    <a className="btn btn-secondary btn-block" href={NTFY_PLAY_STORE_URL} target="_blank" rel="noopener noreferrer">
                         <Download size={16} color="var(--primary)" />
                         Descargar ntfy en Google Play
                     </a>
                     {patient.ntfy_topic !== "" && (
-                        <button type="button" className="btn btn-block" onClick={sendTest} disabled={busy !== null}>
+                        <button type="button" className="btn btn-secondary btn-block" onClick={sendTest} disabled={busy !== null}>
                             {busy === "test" ? <Spinner /> : <Send size={16} color="var(--primary)" />}
                             Enviar notificación de prueba
                         </button>
@@ -168,10 +175,10 @@ export default function EditPatientModal({ patient, onClose, onSaved }: Props) {
     );
 }
 
-function SectionTitle({ icon: Icon, title, spaced = false }: { icon: LucideIcon; title: string; spaced?: boolean }) {
+function SectionTitle({ icon: Icon, title }: { icon: LucideIcon; title: string }) {
     return (
-        <h3 className={`form-section-title${spaced ? " form-section-gap" : ""}`} style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <Icon size={18} color="var(--primary)" />
+        <h3 className="form-section-title">
+            <Icon size={16} color="var(--primary)" />
             {title}
         </h3>
     );

@@ -55,20 +55,20 @@ export default function PushNotificationsCard() {
                 {state === "on" ? <BellRing size={18} /> : state === "denied" ? <BellOff size={18} /> : <Bell size={18} />}
                 {state === "on" ? "Notificaciones activadas" : "Notificaciones"}
             </div>
-            <p className="hint">{HINTS[state]}</p>
+            <p className="hint push-card-hint">{HINTS[state]}</p>
             {state === "off" && (
-                <button className="btn btn-primary btn-block" onClick={turnOn} disabled={busy !== null}>
+                <button type="button" className="btn btn-primary btn-block" onClick={turnOn} disabled={busy !== null}>
                     {busy === "toggle" ? <Spinner light /> : <Bell size={16} />}
                     Activar notificaciones
                 </button>
             )}
             {state === "on" && (
                 <div className="btn-stack">
-                    <button className="btn" onClick={sendTest} disabled={busy !== null}>
+                    <button type="button" className="btn btn-secondary" onClick={sendTest} disabled={busy !== null}>
                         {busy === "test" ? <Spinner /> : <Send size={16} color="var(--primary)" />}
                         Enviar prueba
                     </button>
-                    <button className="btn" onClick={turnOff} disabled={busy !== null}>
+                    <button type="button" className="btn btn-secondary" onClick={turnOff} disabled={busy !== null}>
                         {busy === "toggle" ? <Spinner /> : <BellOff size={16} />}
                         Desactivar
                     </button>
