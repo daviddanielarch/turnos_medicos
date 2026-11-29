@@ -113,6 +113,9 @@ PGPORT=5432
 AUTH0_DOMAIN=your-tenant.auth0.com
 AUTH0_CLIENT_ID=your-auth0-client-id
 AUTH0_AUDIENCE=https://your-api-identifier
+# Auth0 applications whose tokens the API accepts (comma separated);
+# defaults to the production Single Page Application
+AUTH0_ALLOWED_CLIENT_IDS=your-auth0-spa-client-id
 
 # CORS Configuration
 CORS_ALLOW_ALL_ORIGINS=True
@@ -136,6 +139,8 @@ Create a `.env.local` file in `frontend/` (both are optional):
 VITE_API_HOST=http://localhost:8000
 # Auth0 Single Page Application client; defaults to the production one
 VITE_AUTH0_CLIENT_ID=your-auth0-spa-client-id
+# API the access token is for; must match the backend's AUTH0_AUDIENCE
+VITE_AUTH0_AUDIENCE=https://your-api-identifier
 ```
 
 ## 🚀 Running the Application
