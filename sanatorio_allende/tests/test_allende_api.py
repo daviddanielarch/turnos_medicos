@@ -268,7 +268,7 @@ def logged_in_allende() -> Allende:
             id="earliest-doctor",
         ),
         pytest.param(
-            lambda: logged_in_allende().get_available_appointment_types("1", "2", "3"),
+            lambda: logged_in_allende().get_available_appointment_types(1, 2, 3),
             id="appointment-types",
         ),
     ],

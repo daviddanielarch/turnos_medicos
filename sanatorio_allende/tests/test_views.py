@@ -497,13 +497,9 @@ class TestFindAppointmentView:
         }
         response = client.post(url, json.dumps(data), content_type="application/json")
 
-        # The view should still accept the request since validation is handled at model level
-        assert response.status_code == 200
-        data = json.loads(response.content)
-        assert data["success"] is True
-
-        created_appointment = FindAppointment.objects.get(id=data["appointment_id"])
-        assert created_appointment.desired_timeframe == "invalid_timeframe"
+        assert response.status_code == 400
+        assert "desired_timeframe must be one of" in response.json()["error"]
+        assert not FindAppointment.objects.exists()
 
     @pytest.mark.django_db
     def test_patch_update_appointment_for_other_user(
@@ -2167,3 +2163,274 @@ class TestPushSubscriptions:
             response = client.post(reverse("sanatorio_allende:api_push_test"))
 
         assert response.status_code == 502
+
+
+class TestCredentialCheckLimits:
+    """
+    Every patient added or edited is a login at Allende. Unlimited, the app
+    would let anyone guess Allende passwords, and Allende may then block the
+    server for everyone.
+    """
+
+    URL = "sanatorio_allende:api_patients"
+
+    def add_patient(self, client: Any, docid: str, password: str) -> Any:
+        return client.post(
+            reverse(self.URL),
+            json.dumps({"name": "Otro", "docid": docid, "password": password}),
+            content_type="application/json",
+        )
+
+    def edit_password(self, client: Any, patient: Any, password: str) -> Any:
+        return client.patch(
+            reverse(self.URL),
+            json.dumps({"patient_id": patient.id, "password": password}),
+            content_type="application/json",
+        )
+
+    @pytest.mark.django_db
+    def test_sixth_check_in_an_hour_is_refused_without_asking_allende(
+        self, client: Any, fake_allende: FakeAllende
+    ) -> None:
+        for attempt in range(5):
+            response = self.add_patient(client, "87654321", f"guess-{attempt}")
+            assert response.json()["error"] == "Invalid credentials"
+
+        response = self.add_patient(client, "87654321", TEST_PATIENT_PASSWORD)
+
+        assert response.status_code == 429
+        assert response.json()["error"] == "Too many credential checks"
+        assert fake_allende.login_count == 5
+        assert not PacienteAllende.objects.exists()
+
+    @pytest.mark.django_db
+    def test_editing_a_patient_counts_towards_the_same_limit(
+        self, client: Any, patient: Any, fake_allende: FakeAllende
+    ) -> None:
+        for attempt in range(3):
+            self.add_patient(client, "87654321", f"guess-{attempt}")
+        for attempt in range(2):
+            self.edit_password(client, patient, f"guess-{attempt}")
+
+        response = self.edit_password(client, patient, "another-guess")
+
+        assert response.status_code == 429
+        assert fake_allende.login_count == 5
+
+    @pytest.mark.django_db
+    def test_each_user_has_their_own_limit(
+        self, client: Any, evil_client: Any, fake_allende: FakeAllende
+    ) -> None:
+        for attempt in range(5):
+            self.add_patient(client, "87654321", f"guess-{attempt}")
+
+        response = self.add_patient(evil_client, "11111111", TEST_PATIENT_PASSWORD)
+
+        assert response.status_code == 200
+
+    @pytest.mark.django_db
+    def test_eleventh_patient_is_refused_without_asking_allende(
+        self, client: Any, user: Any, fake_allende: FakeAllende
+    ) -> None:
+        for number in range(10):
+            PacienteAllende.objects.create(
+                user=user, name=f"Paciente {number}", docid=f"{number}", password="x"
+            )
+
+        response = self.add_patient(client, "87654321", TEST_PATIENT_PASSWORD)
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "Patient limit reached"
+        assert fake_allende.login_count == 0
+        assert PacienteAllende.objects.filter(user=user).count() == 10
+
+
+class TestInvalidInput:
+    """
+    Malformed ids and values are refused with 400 where they come in, instead
+    of failing with a 500 deeper down or reaching an Allende URL.
+    """
+
+    NEW_SEARCH = {
+        "id_servicio": TEST_SERVICIO_ID,
+        "id_sucursal": TEST_SUCURSAL_ID,
+        "id_recurso": TEST_RECURSO_ID,
+        "id_especialidad": TEST_ESPECIALIDAD_ID,
+        "id_tipo_recurso": TEST_TIPO_RECURSO_ID,
+        "id_prestacion": TEST_PRESTACION_ID,
+        "id_tipo_prestacion": TEST_TIPO_PRESTACION_ID,
+        "nombre_tipo_prestacion": "CONSULTA",
+    }
+
+    def send(self, client: Any, method: str, url_name: str, data: dict) -> Any:
+        return getattr(client, method)(
+            reverse(f"sanatorio_allende:{url_name}"),
+            json.dumps(data),
+            content_type="application/json",
+        )
+
+    @pytest.mark.django_db
+    @pytest.mark.parametrize("param", ["id_especialidad", "id_servicio", "id_sucursal"])
+    def test_appointment_type_ids_must_be_numbers_and_never_reach_allende(
+        self, client: Any, patient: Any, fake_allende: FakeAllende, param: str
+    ) -> None:
+        query = {
+            "patient_id": patient.id,
+            "id_especialidad": str(TEST_ESPECIALIDAD_ID),
+            "id_servicio": str(TEST_SERVICIO_ID),
+            "id_sucursal": str(TEST_SUCURSAL_ID),
+            param: "1/../../Paciente/ObtenerPorId/1",
+        }
+        with patch(
+            "sanatorio_allende.allende_api.requests.get", side_effect=fake_allende.get
+        ) as allende_get:
+            response = client.get(
+                reverse("sanatorio_allende:api_appointment_types"), query
+            )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == f"{param} must be an integer"
+        allende_get.assert_not_called()
+
+    @pytest.mark.django_db
+    @pytest.mark.parametrize(
+        "url_name",
+        [
+            "api_doctors",
+            "api_appointment_types",
+            "api_find_appointments",
+            "api_best_appointments",
+        ],
+    )
+    def test_patient_id_query_must_be_a_number(
+        self, client: Any, patient: Any, url_name: str
+    ) -> None:
+        response = client.get(
+            reverse(f"sanatorio_allende:{url_name}"), {"patient_id": "abc"}
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "patient_id must be an integer"
+
+    @pytest.mark.django_db
+    @pytest.mark.parametrize(
+        "field",
+        [
+            "patient_id",
+            "id_servicio",
+            "id_sucursal",
+            "id_recurso",
+            "id_especialidad",
+            "id_tipo_recurso",
+            "id_prestacion",
+            "id_tipo_prestacion",
+        ],
+    )
+    def test_new_search_ids_must_be_numbers(
+        self, client: Any, patient: Any, field: str
+    ) -> None:
+        data = {**self.NEW_SEARCH, "patient_id": patient.id, field: "abc"}
+
+        response = self.send(client, "post", "api_find_appointments", data)
+
+        assert response.status_code == 400
+        assert response.json()["error"] == f"{field} must be an integer"
+        assert not FindAppointment.objects.exists()
+
+    @pytest.mark.django_db
+    def test_new_search_id_too_big_for_the_database_is_refused(
+        self, client: Any, patient: Any
+    ) -> None:
+        data = {**self.NEW_SEARCH, "patient_id": patient.id, "id_servicio": 2**31}
+
+        response = self.send(client, "post", "api_find_appointments", data)
+
+        assert response.status_code == 400
+        assert not FindAppointment.objects.exists()
+
+    @pytest.mark.django_db
+    @pytest.mark.parametrize(
+        "method,url_name",
+        [
+            ("patch", "api_find_appointments"),
+            ("delete", "api_find_appointments"),
+            ("patch", "api_best_appointments"),
+            ("post", "api_appointment"),
+            ("delete", "api_appointment"),
+        ],
+    )
+    def test_appointment_id_must_be_a_number(
+        self, client: Any, method: str, url_name: str
+    ) -> None:
+        response = self.send(
+            client, method, url_name, {"appointment_id": "abc", "active": True}
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "appointment_id must be an integer"
+
+    @pytest.mark.django_db
+    @pytest.mark.parametrize(
+        "method,url_name",
+        [
+            ("patch", "api_patients"),
+            ("delete", "api_patients"),
+            ("put", "api_selected_patient"),
+        ],
+    )
+    def test_patient_id_body_must_be_a_number(
+        self, client: Any, method: str, url_name: str
+    ) -> None:
+        response = self.send(client, method, url_name, {"patient_id": "abc"})
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "patient_id must be an integer"
+
+    @pytest.mark.django_db
+    def test_search_edit_appointment_type_ids_must_be_numbers(
+        self, client: Any, find_appointment: Any
+    ) -> None:
+        response = self.send(
+            client,
+            "patch",
+            "api_find_appointments",
+            {
+                "appointment_id": find_appointment.id,
+                "id_prestacion": "abc",
+                "id_tipo_prestacion": TEST_TIPO_PRESTACION_ID,
+                "nombre_tipo_prestacion": "CONSULTA",
+            },
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "id_prestacion must be an integer"
+        find_appointment.refresh_from_db()
+        assert find_appointment.id_prestacion == TEST_PRESTACION_ID
+
+    @pytest.mark.django_db
+    def test_search_edit_active_must_be_true_or_false(
+        self, client: Any, find_appointment: Any
+    ) -> None:
+        response = self.send(
+            client,
+            "patch",
+            "api_find_appointments",
+            {"appointment_id": find_appointment.id, "active": "maybe"},
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "active must be true or false"
+
+    @pytest.mark.django_db
+    def test_not_interested_must_be_true_or_false(
+        self, client: Any, best_appointment_found: Any
+    ) -> None:
+        response = self.send(
+            client,
+            "patch",
+            "api_best_appointments",
+            {"appointment_id": best_appointment_found.id, "not_interested": "maybe"},
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "not_interested must be true or false"
