@@ -15,7 +15,11 @@ from django.views.decorators.csrf import csrf_exempt
 
 from sanatorio_allende.allende_api import Allende, UnauthorizedException
 from sanatorio_allende.services import booking
-from sanatorio_allende.services.web_push import PushMessage, send_web_push
+from sanatorio_allende.services.web_push import (
+    PushMessage,
+    is_push_service,
+    send_web_push,
+)
 from sanatorio_allende.services.patient_allende import PatientAllende
 
 from .models import (
@@ -1015,6 +1019,11 @@ class PushSubscriptionView(LoginRequiredMixin, View):
                     "success": False,
                     "error": "endpoint, keys.p256dh and keys.auth are required",
                 },
+                status=400,
+            )
+        if not isinstance(endpoint, str) or not is_push_service(endpoint):
+            return JsonResponse(
+                {"success": False, "error": "endpoint is not a push service"},
                 status=400,
             )
 
