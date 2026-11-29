@@ -144,7 +144,7 @@ export default function Searches() {
                                     />
                                 ))}
                             </ul>
-                            <p className="hint searches-hint">Tocá una búsqueda para cambiar el tipo de turno o el plazo.</p>
+                            <p className="hint searches-hint">Tocá una búsqueda para cambiar el tipo de turno o el plazo, o para borrarla.</p>
                         </>
                     )}
                 </div>
@@ -168,6 +168,10 @@ export default function Searches() {
                 onSaved={() => {
                     setEditing(null);
                     fetchSearches();
+                }}
+                onDeleted={() => {
+                    setEditing(null);
+                    setItems((current) => current.filter((item) => item.id !== editing?.id));
                 }}
             />
         </div>

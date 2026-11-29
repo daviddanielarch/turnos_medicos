@@ -398,6 +398,38 @@ class FindAppointmentView(LoginRequiredMixin, View):
             message = "Appointment updated successfully"
         return JsonResponse({"success": True, "message": message})
 
+    def delete(self, request: HttpRequest) -> JsonResponse:
+        """Delete a FindAppointment and the appointments it found"""
+        assert isinstance(request.user, User)
+
+        try:
+            appointment_id = json.loads(request.body).get("appointment_id")
+        except (json.JSONDecodeError, AttributeError):
+            appointment_id = None
+        if appointment_id is None:
+            return JsonResponse(
+                {"success": False, "error": "appointment_id is required"},
+                status=400,
+            )
+
+        appointment = get_object_or_404(
+            FindAppointment.objects.only("id"),
+            id=appointment_id,
+            patient__user=request.user,
+        )
+        # A booked appointment is real at Allende, and the app shows it and
+        # cancels it through its search, so the search stays until then
+        if BestAppointmentFound.objects.filter(
+            appointment_wanted=appointment, confirmed=True, datetime__gte=timezone.now()
+        ).exists():
+            return JsonResponse(
+                {"success": False, "error": "Has a booked appointment"},
+                status=409,
+            )
+
+        appointment.delete()
+        return JsonResponse({"success": True, "message": "Appointment deleted"})
+
 
 APPOINTMENT_TYPE_FIELDS = (
     "id_prestacion",

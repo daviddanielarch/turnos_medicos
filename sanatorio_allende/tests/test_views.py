@@ -570,6 +570,72 @@ class TestFindAppointmentView:
         assert response.status_code == 404
 
 
+def delete_search(client: Any, body: Any) -> Any:
+    url = reverse("sanatorio_allende:api_find_appointments")
+    return client.delete(url, json.dumps(body), content_type="application/json")
+
+
+class TestDeleteFindAppointment:
+    """Deleting a search from the app"""
+
+    @pytest.mark.django_db
+    def test_deletes_the_search_and_the_appointments_it_found(
+        self, client: Any, find_appointment: Any, best_appointment_found: Any
+    ) -> None:
+        response = delete_search(client, {"appointment_id": find_appointment.id})
+
+        assert response.status_code == 200
+        assert json.loads(response.content)["success"] is True
+        assert not FindAppointment.objects.filter(id=find_appointment.id).exists()
+        assert not BestAppointmentFound.objects.filter(
+            id=best_appointment_found.id
+        ).exists()
+
+    @pytest.mark.django_db
+    def test_keeps_a_search_with_an_upcoming_booked_appointment(
+        self, client: Any, find_appointment: Any, best_appointment_found: Any
+    ) -> None:
+        # The booked appointment is real at Allende and is shown and cancelled
+        # through its search, so the search has to stay until it is cancelled
+        best_appointment_found.confirmed = True
+        best_appointment_found.save()
+
+        response = delete_search(client, {"appointment_id": find_appointment.id})
+
+        assert response.status_code == 409
+        assert json.loads(response.content)["error"] == "Has a booked appointment"
+        assert FindAppointment.objects.filter(id=find_appointment.id).exists()
+
+    @pytest.mark.django_db
+    def test_a_past_booked_appointment_does_not_keep_the_search(
+        self, client: Any, find_appointment: Any, best_appointment_found: Any
+    ) -> None:
+        best_appointment_found.confirmed = True
+        best_appointment_found.datetime = timezone.now() - timedelta(days=1)
+        best_appointment_found.save()
+
+        response = delete_search(client, {"appointment_id": find_appointment.id})
+
+        assert response.status_code == 200
+        assert not FindAppointment.objects.filter(id=find_appointment.id).exists()
+
+    @pytest.mark.django_db
+    def test_cannot_delete_another_users_search(
+        self, evil_client: Any, find_appointment: Any
+    ) -> None:
+        response = delete_search(evil_client, {"appointment_id": find_appointment.id})
+
+        assert response.status_code == 404
+        assert FindAppointment.objects.filter(id=find_appointment.id).exists()
+
+    @pytest.mark.django_db
+    def test_rejects_a_body_without_appointment_id(self, client: Any) -> None:
+        response = delete_search(client, {})
+
+        assert response.status_code == 400
+        assert json.loads(response.content)["success"] is False
+
+
 class TestBestAppointmentListView:
     """Test cases for BestAppointmentListView"""
 

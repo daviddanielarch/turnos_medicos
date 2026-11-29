@@ -72,9 +72,6 @@ export default function EditPatientModal({ patient, onClose, onSaved }: Props) {
             onClose={onClose}
             footer={
                 <>
-                    <button type="button" className="btn btn-secondary" onClick={onClose}>
-                        Cancelar
-                    </button>
                     <button type="submit" form={FORM_ID} className="btn btn-primary" disabled={!hasChanges || saving}>
                         {saving && <Spinner light />}
                         Guardar
