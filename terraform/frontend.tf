@@ -1,7 +1,7 @@
 resource "railway_service" "frontend" {
   name       = "turnos-medicos-web"
   project_id = railway_project.allende-turnos.id
-  # Deployed with `railway up mobile/allende --path-as-root`, which picks up mobile/allende/railway.json
+  # Deployed with `railway up frontend --path-as-root`, which picks up frontend/railway.json
 
   lifecycle {
     ignore_changes = [
@@ -19,7 +19,7 @@ resource "railway_service_domain" "frontend" {
 resource "railway_variable" "frontend_vars" {
   for_each = {
     # Inlined into the web bundle at build time
-    "EXPO_PUBLIC_API_HOST" = "https://turnos-medicos.up.railway.app"
+    "VITE_API_HOST" = "https://turnos-medicos.up.railway.app"
   }
 
   service_id     = railway_service.frontend.id
