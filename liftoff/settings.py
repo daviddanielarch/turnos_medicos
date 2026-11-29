@@ -16,7 +16,7 @@ from pathlib import Path
 import sentry_sdk
 
 from liftoff.credentials_keys import credentials_keys_from
-from liftoff.deployment import allowed_hosts_from
+from liftoff.deployment import allowed_hosts_from, cors_allowed_origins_from
 from liftoff.secret_key import secret_key_from
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -154,15 +154,10 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 CSRF_TRUSTED_ORIGINS = ["https://turnos-medicos.up.railway.app/*"]
 
-# CORS settings
-CORS_ALLOW_ALL_ORIGINS = (
-    os.environ.get("CORS_ALLOW_ALL_ORIGINS", "True").lower() == "true"
-)  # Only for development
-CORS_ALLOW_CREDENTIALS = True
-CORS_ALLOWED_ORIGINS = os.environ.get(
-    "CORS_ALLOWED_ORIGINS",
-    "http://localhost:3000,http://localhost:8081,http://localhost:19006,exp://localhost:19000",
-).split(",")
+# Only the web app may call the API from a browser. Its Bearer token travels in
+# a header, so browsers are not allowed to attach cookies (no
+# CORS_ALLOW_CREDENTIALS). Extra origins come from CORS_ALLOWED_ORIGINS.
+CORS_ALLOWED_ORIGINS = cors_allowed_origins_from(os.environ)
 
 # Admin site configuration
 ADMIN_SITE_HEADER = "Turnos"

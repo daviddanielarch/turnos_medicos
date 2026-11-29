@@ -114,8 +114,9 @@ AUTH0_DOMAIN=your-tenant.auth0.com
 AUTH0_CLIENT_ID=your-auth0-client-id
 AUTH0_AUDIENCE=https://your-api-identifier
 
-# CORS Configuration
-CORS_ALLOW_ALL_ORIGINS=True
+# Extra sites allowed to call the API (the Vite dev server on
+# http://localhost:5173 and the production web app always are)
+# CORS_ALLOWED_ORIGINS=http://localhost:4173
 ```
 
 ### 3. Web App Setup
