@@ -26,6 +26,11 @@ urlpatterns = [
         name="api_patients",
     ),
     path(
+        "api/patients/selected/",
+        views.SelectedPatientView.as_view(),
+        name="api_selected_patient",
+    ),
+    path(
         "api/patients/ntfy-test/",
         views.PatientNtfyTestView.as_view(),
         name="api_patient_ntfy_test",

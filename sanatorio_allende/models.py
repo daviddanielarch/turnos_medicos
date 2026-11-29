@@ -24,6 +24,21 @@ class PacienteAllende(models.Model):
         ordering = ["id_paciente"]
 
 
+class SelectedPatient(models.Model):
+    """
+    The patient a user's app works on, kept so it is back after a login on
+    any device. No row means none is selected; deleting the patient clears it.
+    """
+
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="selected_patient"
+    )
+    patient = models.ForeignKey(PacienteAllende, on_delete=models.CASCADE)
+
+    def __str__(self) -> str:
+        return f"{self.user} - {self.patient}"
+
+
 class FindAppointment(models.Model):
     """
     What the patient wants an appointment for: one doctor, or any doctor of a
