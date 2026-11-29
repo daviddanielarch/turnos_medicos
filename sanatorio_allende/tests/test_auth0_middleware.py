@@ -224,3 +224,44 @@ class TestJwksCache:
                 "timeout": 10,
             }
         ]
+
+
+@pytest.mark.django_db
+class TestFirstVisit:
+    """A user's first request creates their account from the Auth0 Management API"""
+
+    @pytest.fixture
+    def dedicated_api(self, settings: Any) -> None:
+        settings.AUTH0_AUDIENCE = "https://turnos-medicos-api"
+
+    def test_creates_the_user_from_their_auth0_profile(
+        self, api: Client, settings: Any, dedicated_api: None
+    ) -> None:
+        assert list_patients(api, make_token(settings)).status_code == 200
+
+        user = User.objects.get(username=AUTH0_USER_ID)
+        assert (user.email, user.first_name, user.last_name) == (
+            "alice@example.com",
+            "Alice",
+            "Doe",
+        )
+
+    def test_asks_for_a_management_api_token_whatever_the_app_audience(
+        self, api: Client, settings: Any, fake_auth0: FakeAuth0, dedicated_api: None
+    ) -> None:
+        list_patients(api, make_token(settings))
+
+        token_request = next(
+            call for call in fake_auth0.http_calls if call["url"].endswith("/token")
+        )
+        assert token_request["json"]["audience"] == (
+            f"https://{settings.AUTH0_DOMAIN}/api/v2/"
+        )
+
+    def test_every_call_to_auth0_has_a_timeout(
+        self, api: Client, settings: Any, fake_auth0: FakeAuth0
+    ) -> None:
+        list_patients(api, make_token(settings))
+
+        assert len(fake_auth0.http_calls) == 3
+        assert [call.get("timeout") for call in fake_auth0.http_calls] == [10, 10, 10]

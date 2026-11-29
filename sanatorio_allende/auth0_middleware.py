@@ -61,6 +61,9 @@ class Auth0Middleware(MiddlewareMixin):
                 "AUTH0_DOMAIN, AUTH0_AUDIENCE, AUTH0_ISSUER, AUTH0_CLIENT_ID, and AUTH0_CLIENT_SECRET must be set in Django settings"
             )
 
+        # New users' profiles come from here, whatever audience the app uses
+        self.management_api_url = f"https://{self.auth0_domain}/api/v2/"
+
         # Caches Auth0's signing keys, refetching them when they expire or when
         # a token names a key it does not know (at most once every 30 seconds)
         self.jwks_client = jwt.PyJWKClient(
@@ -141,8 +144,8 @@ class Auth0Middleware(MiddlewareMixin):
 
         # Fetch user data from Auth0
         headers = {"Authorization": f"Bearer {management_token}"}
-        url = f"https://{self.auth0_domain}/api/v2/users/{user_id}"
-        response = requests.get(url, headers=headers)
+        url = f"{self.management_api_url}users/{user_id}"
+        response = requests.get(url, headers=headers, timeout=AUTH0_TIMEOUT_SECONDS)
 
         response.raise_for_status()
         auth0_user_data: Dict[str, Any] = response.json()
@@ -156,12 +159,12 @@ class Auth0Middleware(MiddlewareMixin):
         payload = {
             "client_id": self.auth0_client_id,
             "client_secret": self.auth0_client_secret,
-            "audience": self.auth0_audience,
+            "audience": self.management_api_url,
             "grant_type": "client_credentials",
             "scope": "read:users",
         }
 
-        response = requests.post(token_url, json=payload)
+        response = requests.post(token_url, json=payload, timeout=AUTH0_TIMEOUT_SECONDS)
         response.raise_for_status()
         access_token: str = response.json()["access_token"]
         return access_token
