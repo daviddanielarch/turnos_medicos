@@ -1,11 +1,15 @@
+import base64
 import binascii
 from typing import Mapping
 
 from cryptography.fernet import Fernet
 from django.core.exceptions import ImproperlyConfigured
 
-# Only for local runs and tests: this file is public
-DEVELOPMENT_CREDENTIALS_KEY = "ZGV2ZWxvcG1lbnQta2V5LW5ldmVyLWluLXByb2R1Y3Q="
+# Only for local runs and tests: this file is public. Spelled out so it reads
+# as what it is, rather than as a leaked secret.
+DEVELOPMENT_CREDENTIALS_KEY = base64.urlsafe_b64encode(
+    b"development-key-never-in-product"
+).decode()
 
 ENV_VAR = "PATIENT_CREDENTIALS_KEYS"
 
