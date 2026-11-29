@@ -20,8 +20,11 @@ from liftoff.deployment import (
     is_production,
 )
 
-API_HOST = "turnos-medicos.up.railway.app"
-FRONTEND_ORIGIN = "https://turnos-medicos-web.up.railway.app"
+API_HOST = "api.secancelo.com.ar"
+FRONTEND_ORIGIN = "https://secancelo.com.ar"
+# Where production lived before secancelo.com.ar
+RAILWAY_API_HOST = "turnos-medicos.up.railway.app"
+RAILWAY_FRONTEND_ORIGIN = "https://turnos-medicos-web.up.railway.app"
 
 
 class TestAllowedHosts:
@@ -32,6 +35,10 @@ class TestAllowedHosts:
         assert "healthcheck.railway.app" in hosts
         assert "localhost" in hosts
         assert "127.0.0.1" in hosts
+
+    def test_still_serves_the_railway_host(self) -> None:
+        """Apps installed before the move and links already sent still use it"""
+        assert RAILWAY_API_HOST in allowed_hosts_from({})
 
     def test_a_custom_domain_can_be_added_from_the_environment(self) -> None:
         hosts = allowed_hosts_from(
@@ -75,6 +82,13 @@ class TestCors:
 
         assert FRONTEND_ORIGIN in origins
         assert "http://localhost:5173" in origins
+
+    @pytest.mark.django_db
+    def test_the_web_app_on_its_railway_domain_can_still_call_the_api(self) -> None:
+        """Apps installed before the move still run on the Railway domain"""
+        headers = preflight(RAILWAY_FRONTEND_ORIGIN)
+
+        assert headers["access-control-allow-origin"] == RAILWAY_FRONTEND_ORIGIN
 
     def test_more_origins_can_be_added_from_the_environment(self) -> None:
         origins = cors_allowed_origins_from(
