@@ -1,7 +1,13 @@
 /* Search screen */
 
-.search-page {
+.search-page,
+.search-column {
     gap: 16px;
+}
+
+.search-column {
+    display: flex;
+    flex-direction: column;
 }
 
 .search-box {
@@ -115,4 +121,18 @@
 .search-add {
     margin-top: 24px;
     padding: 14px 16px;
+}
+
+/* Desktop: the search and its results beside the chosen doctor or specialty */
+@media (min-width: 1024px) {
+    .search-page {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+        gap: 24px;
+    }
+
+    .search-results {
+        max-height: calc(100dvh - 220px);
+    }
 }

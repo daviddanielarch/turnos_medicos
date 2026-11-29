@@ -153,7 +153,7 @@ export default function BestAppointments() {
                         const running = busy[appointment.id];
                         const isBusy = running !== undefined;
                         return (
-                            <div key={appointment.id} className="card">
+                            <div key={appointment.id} className="card best-card">
                                 <div className="best-card-header">
                                     <div className="card-main">
                                         <div className="card-title">{appointment.doctor_name}</div>

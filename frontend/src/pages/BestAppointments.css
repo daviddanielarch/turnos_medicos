@@ -32,3 +32,26 @@
     justify-content: center;
     border-radius: 10px;
 }
+
+/* Desktop: a list of rows, details then date then actions, read top to bottom */
+@media (min-width: 1024px) {
+    .best-card {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 260px 360px;
+        align-items: center;
+        gap: 24px;
+    }
+
+    .best-card-header,
+    .best-card .btn-row {
+        margin: 0;
+    }
+
+    .best-card .btn-row {
+        flex-wrap: nowrap;
+    }
+
+    .best-card .btn {
+        white-space: nowrap;
+    }
+}

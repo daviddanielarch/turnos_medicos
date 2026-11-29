@@ -7,6 +7,7 @@ import {
     Clock,
     LucideIcon,
     MapPin,
+    MousePointerClick,
     Plus,
     Search as SearchIcon,
     SearchX,
@@ -227,69 +228,72 @@ export default function Search() {
         <>
             <Header title="Buscar" />
             <div className="page-body search-page">
-                <div className="card search-box">
-                    <SearchIcon size={22} color="var(--text-muted)" />
-                    <input
-                        className="search-input"
-                        type="search"
-                        enterKeyHint="search"
-                        autoComplete="off"
-                        placeholder="Medico o especialidad"
-                        aria-label="Medico o especialidad"
-                        value={searchText}
-                        onChange={handleSearch}
-                        onFocus={() => {
-                            if (searchedEnough) setShowDropdown(true);
-                        }}
-                    />
-                    {searchText.length > 0 && (
-                        <button className="icon-btn search-clear" onClick={clearSelection} aria-label="Borrar búsqueda">
-                            <CircleX size={20} />
-                        </button>
+                {/* Results on the left, the chosen one on the right on desktop */}
+                <div className="search-column">
+                    <div className="card search-box">
+                        <SearchIcon size={22} color="var(--text-muted)" />
+                        <input
+                            className="search-input"
+                            type="search"
+                            enterKeyHint="search"
+                            autoComplete="off"
+                            placeholder="Medico o especialidad"
+                            aria-label="Medico o especialidad"
+                            value={searchText}
+                            onChange={handleSearch}
+                            onFocus={() => {
+                                if (searchedEnough) setShowDropdown(true);
+                            }}
+                        />
+                        {searchText.length > 0 && (
+                            <button className="icon-btn search-clear" onClick={clearSelection} aria-label="Borrar búsqueda">
+                                <CircleX size={20} />
+                            </button>
+                        )}
+                    </div>
+
+                    {loading && (
+                        <div className="card loading">
+                            <Spinner large />
+                            Cargando médicos...
+                        </div>
+                    )}
+
+                    {showDropdown && !loading && hasResults && (
+                        <div className="options search-results">
+                            {filteredSpecialties.map((specialty) => (
+                                <SearchResult
+                                    key={`especialidad-${specialty.IdEspecialidad}-${specialty.IdServicio}-${specialty.IdSucursal}`}
+                                    title={specialty.Especialidad}
+                                    subtitleIcon={Users}
+                                    subtitle="Especialidad · cualquier profesional"
+                                    location={specialty.Sucursal}
+                                    onSelect={() => select(specialty)}
+                                />
+                            ))}
+                            {filteredDoctors.map((doctor) => (
+                                <SearchResult
+                                    key={`${doctor.IdRecurso}-${doctor.IdEspecialidad}-${doctor.IdServicio}-${doctor.IdSucursal}`}
+                                    title={doctor.Nombre}
+                                    subtitleIcon={Star}
+                                    subtitle={doctor.Especialidad}
+                                    location={doctor.Sucursal}
+                                    onSelect={() => select(doctor)}
+                                />
+                            ))}
+                        </div>
+                    )}
+
+                    {showDropdown && !loading && !hasResults && searchedEnough && (
+                        <EmptyState
+                            icon={SearchX}
+                            title="No se encontraron resultados"
+                            hint="Intenta con diferentes palabras clave"
+                        />
                     )}
                 </div>
 
-                {loading && (
-                    <div className="card loading">
-                        <Spinner large />
-                        Cargando médicos...
-                    </div>
-                )}
-
-                {showDropdown && !loading && hasResults && (
-                    <div className="options search-results">
-                        {filteredSpecialties.map((specialty) => (
-                            <SearchResult
-                                key={`especialidad-${specialty.IdEspecialidad}-${specialty.IdServicio}-${specialty.IdSucursal}`}
-                                title={specialty.Especialidad}
-                                subtitleIcon={Users}
-                                subtitle="Especialidad · cualquier profesional"
-                                location={specialty.Sucursal}
-                                onSelect={() => select(specialty)}
-                            />
-                        ))}
-                        {filteredDoctors.map((doctor) => (
-                            <SearchResult
-                                key={`${doctor.IdRecurso}-${doctor.IdEspecialidad}-${doctor.IdServicio}-${doctor.IdSucursal}`}
-                                title={doctor.Nombre}
-                                subtitleIcon={Star}
-                                subtitle={doctor.Especialidad}
-                                location={doctor.Sucursal}
-                                onSelect={() => select(doctor)}
-                            />
-                        ))}
-                    </div>
-                )}
-
-                {showDropdown && !loading && !hasResults && searchedEnough && (
-                    <EmptyState
-                        icon={SearchX}
-                        title="No se encontraron resultados"
-                        hint="Intenta con diferentes palabras clave"
-                    />
-                )}
-
-                {selected && (
+                {selected ? (
                     <div className="card search-selected">
                         <h2 className="search-selected-heading">
                             <CircleCheck size={24} color="var(--primary)" />
@@ -353,6 +357,14 @@ export default function Search() {
                             {saving ? <Spinner light /> : <Plus size={20} />}
                             {selectedService ? "Agregar" : "Seleccionar tipo de turno"}
                         </button>
+                    </div>
+                ) : (
+                    <div className="desktop-only">
+                        <EmptyState
+                            icon={MousePointerClick}
+                            title="Elige un médico o especialidad"
+                            hint="Búscalo a la izquierda para configurar qué turno quieres"
+                        />
                     </div>
                 )}
             </div>
