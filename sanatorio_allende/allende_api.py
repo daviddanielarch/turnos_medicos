@@ -328,7 +328,7 @@ class Allende:
         return appointments
 
     def get_available_appointment_types(
-        self, id_especialidad: str, id_servicio: str, id_sucursal: str
+        self, id_especialidad: int, id_servicio: int, id_sucursal: int
     ) -> List[dict]:
         """
         Response format:
