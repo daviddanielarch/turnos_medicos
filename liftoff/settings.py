@@ -15,6 +15,8 @@ from pathlib import Path
 
 import sentry_sdk
 
+from liftoff.secret_key import secret_key_from
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -22,8 +24,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-l(&^4gm(sj67p+p=4cham&1=%k3lo9uugb*r00_l+ugn+$x$in"
+# Comes from DJANGO_SECRET_KEY; production refuses to start without it
+SECRET_KEY = secret_key_from(os.environ)
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = False
