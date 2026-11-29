@@ -117,8 +117,9 @@ AUTH0_AUDIENCE=https://your-api-identifier
 # defaults to the production Single Page Application
 AUTH0_ALLOWED_CLIENT_IDS=your-auth0-spa-client-id
 
-# CORS Configuration
-CORS_ALLOW_ALL_ORIGINS=True
+# Extra sites allowed to call the API (the Vite dev server on
+# http://localhost:5173 and the production web app always are)
+# CORS_ALLOWED_ORIGINS=http://localhost:4173
 ```
 
 ### 3. Web App Setup
@@ -210,3 +211,5 @@ docker-compose logs -f
 
 - **Automated deployments** Deployments are performed automatically on merge to main.
 - **Simple Infrastructure** Code runs on Railway (backend, appointment finder cron and the web frontend)
+- **Admin in production** `/admin/` is off on Railway. To use it, set `DJANGO_ADMIN_ENABLED=true` on the backend service, and remove it when done.
+- **Production settings** (backend service, all optional): `DJANGO_ALLOWED_HOSTS` and `CORS_ALLOWED_ORIGINS` add hosts and web origins (comma separated, e.g. for a custom domain); `DJANGO_HSTS_SECONDS` sets how long browsers must use HTTPS (one day by default); `SENTRY_TRACES_SAMPLE_RATE` and `SENTRY_PROFILE_SESSION_SAMPLE_RATE` (0.1 by default).
