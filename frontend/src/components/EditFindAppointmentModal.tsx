@@ -124,8 +124,9 @@ export default function EditFindAppointmentModal({ appointment, patientId, onClo
             onClose={onClose}
             footer={
                 <>
-                    <button type="button" className="btn btn-secondary" onClick={onClose}>
-                        Cancelar
+                    <button type="button" className="btn btn-danger-text" onClick={confirmDelete} disabled={deleting || saving}>
+                        {deleting ? <Spinner /> : <Trash2 size={16} />}
+                        Borrar búsqueda
                     </button>
                     <button type="button" className="btn btn-primary" onClick={save} disabled={!canSave}>
                         {saving && <Spinner light />}
@@ -162,13 +163,6 @@ export default function EditFindAppointmentModal({ appointment, patientId, onClo
 
             <h3 className="form-section-title">Plazo</h3>
             <TimeframePicker value={selectedTimeframe} onChange={setSelectedTimeframe} />
-
-            <div className="modal-danger-zone">
-                <button type="button" className="btn btn-danger-text" onClick={confirmDelete} disabled={deleting || saving}>
-                    {deleting ? <Spinner /> : <Trash2 size={16} />}
-                    Borrar búsqueda
-                </button>
-            </div>
         </Modal>
     );
 }

@@ -1021,14 +1021,13 @@ p {
     border-top: 1px solid var(--divider);
 }
 
-.modal-danger-zone {
-    margin-top: 24px;
-    padding-top: 12px;
-    border-top: 1px solid var(--divider);
+/* A destructive action sits apart, on the left of the footer */
+.modal-footer > .btn-danger-text {
+    margin-right: auto;
 }
 
 @media (max-width: 639px) {
-    .modal-footer > .btn {
+    .modal-footer > .btn:not(.btn-danger-text) {
         flex: 1;
     }
 }
