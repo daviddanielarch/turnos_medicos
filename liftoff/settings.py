@@ -220,7 +220,7 @@ sentry_sdk.init(dsn=SENTRY_DSN, **sentry_options_from(os.environ))
 
 # Where the backend is reachable from outside, for links sent in notifications
 BACKEND_PUBLIC_URL = os.environ.get(
-    "BACKEND_PUBLIC_URL", "https://turnos-medicos.up.railway.app"
+    "BACKEND_PUBLIC_URL", "https://api.secancelo.com.ar"
 ).rstrip("/")
 # How long a notification's Reservar link can book. A found appointment can stay
 # open for days, but a notification is acted on soon after it arrives; later
