@@ -62,10 +62,10 @@ async function book(worker: WorkerApis, bookingUrl: string): Promise<void> {
         const response = await worker.fetch(bookingUrl, { method: "POST" });
         if (response.ok) {
             await worker.showNotification("Turno reservado", {
-                body: "Lo vas a ver confirmado en Mejores turnos.",
+                body: "Lo vas a ver en Turnos, en Reservados.",
                 icon: ICON,
                 badge: ICON,
-                data: { url: "/best-appointments", booking_url: null } satisfies NotificationData,
+                data: { url: "/", booking_url: null } satisfies NotificationData,
             });
             return;
         }
@@ -78,6 +78,6 @@ async function book(worker: WorkerApis, bookingUrl: string): Promise<void> {
         body: error,
         icon: ICON,
         badge: ICON,
-        data: { url: "/best-appointments", booking_url: null } satisfies NotificationData,
+        data: { url: "/", booking_url: null } satisfies NotificationData,
     });
 }
