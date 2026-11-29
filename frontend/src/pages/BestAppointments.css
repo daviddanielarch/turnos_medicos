@@ -55,3 +55,20 @@
         white-space: nowrap;
     }
 }
+
+.push-card {
+    margin-bottom: 12px;
+}
+
+.push-card .hint {
+    display: block;
+    margin: 6px 0 12px;
+}
+
+.push-card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    color: var(--primary);
+}

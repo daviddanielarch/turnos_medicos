@@ -2,7 +2,7 @@
  * Keeps the installed app on the latest deploy.
  *
  * A new service worker takes over as soon as it is installed (skipWaiting and
- * clientsClaim in vite.config.ts), and the page reloads onto it instead of
+ * clientsClaim in src/sw.ts), and the page reloads onto it instead of
  * showing the new version only on the next cold start.
  *
  * The browser only looks for a new service worker when the app is opened from

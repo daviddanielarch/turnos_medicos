@@ -381,6 +381,34 @@ class ApiService {
     async sendPatientNtfyTest(patientId: number) {
         return this.post('/api/patients/ntfy-test/', { patient_id: patientId });
     }
+
+    /**
+     * The VAPID public key browsers subscribe with; null when web push is off
+     */
+    async getPushConfig() {
+        return this.get<{ public_key: string | null }>('/api/push/config/');
+    }
+
+    /**
+     * Save this browser's push subscription (PushSubscription.toJSON())
+     */
+    async savePushSubscription(subscription: PushSubscriptionJSON) {
+        return this.post('/api/push/subscriptions/', subscription);
+    }
+
+    /**
+     * Stop sending notifications to this browser
+     */
+    async deletePushSubscription(endpoint: string) {
+        return this.delete('/api/push/subscriptions/', { endpoint });
+    }
+
+    /**
+     * Send a test notification to every browser where notifications are on
+     */
+    async sendPushTest() {
+        return this.post<{ sent: number }>('/api/push/test/');
+    }
 }
 
 // Export a singleton instance

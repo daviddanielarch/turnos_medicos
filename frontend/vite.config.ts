@@ -9,6 +9,12 @@ export default defineConfig({
             registerType: "autoUpdate",
             // Registered by src/pwa.ts, which also reloads onto a new version
             injectRegister: false,
+            // Our own service worker (src/sw.ts), to handle web push. It sets
+            // skipWaiting and clientsClaim itself, so src/pwa.ts can reload
+            // onto a new version as soon as it takes over.
+            strategies: "injectManifest",
+            srcDir: "src",
+            filename: "sw.ts",
             includeAssets: ["favicon.png", "apple-touch-icon.png"],
             manifest: {
                 name: "Turnos Médicos",
@@ -24,15 +30,6 @@ export default defineConfig({
                     { src: "icon-512.png", sizes: "512x512", type: "image/png" },
                     { src: "icon-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
                 ],
-            },
-            workbox: {
-                // The API and Auth0 are always fetched from the network
-                navigateFallbackDenylist: [/^\/api\//],
-                // A new version takes over right away instead of waiting for every
-                // tab to close; src/pwa.ts then reloads onto it. The plugin only
-                // sets these itself when it injects the registration script.
-                skipWaiting: true,
-                clientsClaim: true,
             },
         }),
     ],
