@@ -754,6 +754,33 @@ class TestWebPushNotifications:
 
     @pytest.mark.django_db
     @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
+    def test_lost_push_says_when_the_lost_appointment_was_in_argentina_time(
+        self, mock_push: Any, find_appointment: Any, patient: Any
+    ) -> None:
+        # Not the time the search ran; and Postgres hands it back in UTC
+        in_ten_days = timezone.now() + datetime.timedelta(days=10)
+        stored = in_ten_days.astimezone(datetime.timezone.utc).replace(
+            hour=13, minute=30, second=0, microsecond=0
+        )
+        BestAppointmentFound.objects.create(
+            appointment_wanted=find_appointment,
+            patient=patient,
+            datetime=stored,
+            **TEST_DOCTOR_FIELDS,
+        )
+
+        AppointmentHandler.process_appointment(
+            appointment_to_find=find_appointment,
+            patient=patient,
+            new_appointment_data=None,
+        )
+
+        _, message = mock_push.call_args[0]
+        assert "10:30" in message.title
+        assert "13:30" not in message.title
+
+    @pytest.mark.django_db
+    @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
     def test_patient_without_a_user_gets_no_push(
         self, mock_push: Any, find_appointment: Any, patient: Any
     ) -> None:

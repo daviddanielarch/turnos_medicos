@@ -118,7 +118,7 @@ class AppointmentProcessor:
             return AppointmentComparisonResult(
                 action=AppointmentAction.REMOVE_EXISTING,
                 new_datetime=None,
-                previous_datetime=None,
+                previous_datetime=current_best_datetime,
                 should_notify=True,
                 notification_type=NotificationType.LOST,
             )
