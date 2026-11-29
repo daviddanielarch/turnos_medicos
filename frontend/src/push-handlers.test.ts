@@ -30,6 +30,16 @@ describe("handlePush", () => {
         expect(options.data).toEqual({ url: payload.url, booking_url: payload.booking_url });
     });
 
+    it("uses the color icon and a transparent badge, so Android draws the logo instead of a white square", async () => {
+        const worker = fakeWorker();
+
+        await handlePush(worker, payload);
+
+        const [, options] = worker.showNotification.mock.calls[0];
+        expect(options.icon).toBe("/icon-192.png");
+        expect(options.badge).toBe("/badge-96.png");
+    });
+
     it("has no Reservar button when there is nothing to book", async () => {
         const worker = fakeWorker();
 
@@ -52,6 +62,14 @@ describe("handleNotificationClick", () => {
         expect(options.body).toBe("Lo vas a ver en Turnos, en Reservados.");
         expect(options.data.url).toBe("/");
         expect(worker.openWindow).not.toHaveBeenCalled();
+    });
+
+    it("the booking outcome uses the same transparent badge", async () => {
+        const worker = fakeWorker(new Response(JSON.stringify({ success: true }), { status: 200 }));
+
+        await handleNotificationClick(worker, "reservar", { url: payload.url, booking_url: payload.booking_url });
+
+        expect(worker.showNotification.mock.calls[0][1].badge).toBe("/badge-96.png");
     });
 
     it("Reservar reports why the booking failed", async () => {

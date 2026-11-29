@@ -32,13 +32,16 @@ interface NotificationAction {
 
 const RESERVAR = "reservar";
 const ICON = "/icon-192.png";
+// Android draws only the badge's alpha in the status bar: an opaque image
+// shows as a white square, so this is the logo in white on transparent
+const BADGE = "/badge-96.png";
 
 export function handlePush(worker: WorkerApis, payload: PushPayload): Promise<void> {
     const data: NotificationData = { url: payload.url, booking_url: payload.booking_url };
     return worker.showNotification(payload.title, {
         body: payload.body,
         icon: ICON,
-        badge: ICON,
+        badge: BADGE,
         data,
         actions: payload.booking_url ? [{ action: RESERVAR, title: "Reservar" }] : [],
     });
@@ -64,7 +67,7 @@ async function book(worker: WorkerApis, bookingUrl: string): Promise<void> {
             await worker.showNotification("Turno reservado", {
                 body: "Lo vas a ver en Turnos, en Reservados.",
                 icon: ICON,
-                badge: ICON,
+                badge: BADGE,
                 data: { url: "/", booking_url: null } satisfies NotificationData,
             });
             return;
@@ -77,7 +80,7 @@ async function book(worker: WorkerApis, bookingUrl: string): Promise<void> {
     await worker.showNotification("No se pudo reservar el turno", {
         body: error,
         icon: ICON,
-        badge: ICON,
+        badge: BADGE,
         data: { url: "/", booking_url: null } satisfies NotificationData,
     });
 }

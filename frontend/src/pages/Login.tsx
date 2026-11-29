@@ -1,7 +1,8 @@
 import { useAuth0 } from "@auth0/auth0-react";
-import { AlertCircle, Bell, CalendarCheck, Check, Users } from "lucide-react";
+import { AlertCircle, Bell, Check, Users } from "lucide-react";
 import { useState } from "react";
 import { showAlert } from "../alert";
+import LogoMark from "../components/LogoMark";
 import Spinner from "../components/Spinner";
 import "./Login.css";
 
@@ -31,7 +32,7 @@ export default function Login() {
             <div className="login-content">
                 <div className="brand login-brand">
                     <span className="brand-mark login-mark">
-                        <CalendarCheck size={24} />
+                        <LogoMark size={28} />
                     </span>
                     Turnos
                 </div>
