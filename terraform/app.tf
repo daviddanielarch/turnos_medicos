@@ -24,8 +24,8 @@ resource "railway_variable" "app_vars" {
     "PGDATABASE" = "railway"
     "PGHOST"     = "postgres.railway.internal"
     "PGPORT"     = "5432"
-    "PGUSER"     = "postgres"
-    "PGPASSWORD" = data.aws_secretsmanager_secret_version.postgres_password.secret_string
+    "PGUSER"     = "turnos_app"
+    "PGPASSWORD" = data.aws_secretsmanager_secret_version.postgres_app_password.secret_string
   }
 
   service_id     = railway_service.app.id
