@@ -141,26 +141,28 @@ export default function EditPatientModal({ patient, onClose, onSaved }: Props) {
                         ntfy. Usá un canal difícil de adivinar: quien lo conozca ve los avisos y puede reservar.
                     </span>
                 </label>
-                {/* Web Crypto's randomUUID is a secure random generator, so the channel cannot be guessed */}
-                <button
-                    type="button"
-                    className="btn btn-block"
-                    onClick={() => setNtfyTopic(crypto.randomUUID())}
-                    disabled={busy !== null}
-                >
-                    <Shuffle size={16} color="var(--primary)" />
-                    Generar canal aleatorio
-                </button>
-                <a className="btn btn-block" href={NTFY_PLAY_STORE_URL} target="_blank" rel="noopener noreferrer">
-                    <Download size={16} color="var(--primary)" />
-                    Descargar ntfy en Google Play
-                </a>
-                {patient.ntfy_topic !== "" && (
-                    <button type="button" className="btn btn-block" onClick={sendTest} disabled={busy !== null}>
-                        {busy === "test" ? <Spinner /> : <Send size={16} color="var(--primary)" />}
-                        Enviar notificación de prueba
+                <div className="btn-stack">
+                    {/* Web Crypto's randomUUID is a secure random generator, so the channel cannot be guessed */}
+                    <button
+                        type="button"
+                        className="btn btn-block"
+                        onClick={() => setNtfyTopic(crypto.randomUUID())}
+                        disabled={busy !== null}
+                    >
+                        <Shuffle size={16} color="var(--primary)" />
+                        Generar canal aleatorio
                     </button>
-                )}
+                    <a className="btn btn-block" href={NTFY_PLAY_STORE_URL} target="_blank" rel="noopener noreferrer">
+                        <Download size={16} color="var(--primary)" />
+                        Descargar ntfy en Google Play
+                    </a>
+                    {patient.ntfy_topic !== "" && (
+                        <button type="button" className="btn btn-block" onClick={sendTest} disabled={busy !== null}>
+                            {busy === "test" ? <Spinner /> : <Send size={16} color="var(--primary)" />}
+                            Enviar notificación de prueba
+                        </button>
+                    )}
+                </div>
             </form>
         </Modal>
     );
