@@ -1,12 +1,16 @@
 import datetime
 from typing import Optional
 
+from django.contrib.auth.models import User
+
 from sanatorio_allende.services.appointment_processor import (
     AppointmentData,
     AppointmentProcessor,
     NotificationType,
 )
+from sanatorio_allende.services.booking import booking_url
 from sanatorio_allende.services.ntfy import reservar_button, send_ntfy
+from sanatorio_allende.services.web_push import PushMessage, send_web_push
 
 
 class AppointmentNotificationService:
@@ -20,20 +24,20 @@ class AppointmentNotificationService:
         notification_type: NotificationType,
         ntfy_topic: str = "",
         booking_token: Optional[str] = None,
+        user: Optional[User] = None,
     ) -> None:
         """
-        Publish an appointment update to the patient's ntfy.sh topic
+        Send an appointment update as a web push to the user's browsers and to
+        the patient's ntfy.sh topic
 
         Args:
             appointment_data: Appointment information
             appointment_datetime: The appointment datetime
             notification_type: Type of notification (new, updated, lost)
-            ntfy_topic: The patient's ntfy.sh topic; nothing is sent without one
-            booking_token: When given, the ntfy message gets a Reservar button
+            ntfy_topic: The patient's ntfy.sh topic; no ntfy message without one
+            booking_token: When given, the notifications get a Reservar button
+            user: Whose browsers get the web push; none without one
         """
-        if not ntfy_topic:
-            return
-
         datetime_str = AppointmentProcessor.format_appointment_datetime(
             appointment_datetime
         )
@@ -54,14 +58,21 @@ class AppointmentNotificationService:
             f"({appointment_data.tipo_de_turno_name})"
         )
 
-        ntfy_result = send_ntfy(
-            ntfy_topic,
-            title,
-            body,
-            actions=[reservar_button(booking_token)] if booking_token else None,
-        )
-        print(
-            "ntfy notification sent"
-            if ntfy_result.success
-            else f"ntfy notification failed: {ntfy_result.error}"
-        )
+        link = booking_url(booking_token) if booking_token else None
+
+        if user is not None:
+            sent = send_web_push(user, PushMessage(title, body, booking_url=link))
+            print(f"Web push sent to {sent} device(s)")
+
+        if ntfy_topic:
+            ntfy_result = send_ntfy(
+                ntfy_topic,
+                title,
+                body,
+                actions=[reservar_button(link)] if link else None,
+            )
+            print(
+                "ntfy notification sent"
+                if ntfy_result.success
+                else f"ntfy notification failed: {ntfy_result.error}"
+            )

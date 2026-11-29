@@ -4,6 +4,7 @@ import { showAlert } from "../alert";
 import apiService, { ApiResponse } from "../api";
 import EmptyState from "../components/EmptyState";
 import Header from "../components/Header";
+import PushNotificationsCard from "../components/PushNotificationsCard";
 import Spinner from "../components/Spinner";
 import { usePatientContext } from "../patient";
 import { useRefreshOnFocus } from "../useRefreshOnFocus";
@@ -137,6 +138,7 @@ export default function BestAppointments() {
         <>
             <Header title={TITLE} onRefresh={refresh} refreshing={refreshing} />
             <div className="page-body">
+                <PushNotificationsCard />
                 {loading ? (
                     <div className="loading">
                         <Spinner large />

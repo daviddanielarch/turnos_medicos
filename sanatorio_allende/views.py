@@ -16,12 +16,14 @@ from django.views.decorators.csrf import csrf_exempt
 from sanatorio_allende.allende_api import Allende, UnauthorizedException
 from sanatorio_allende.services import booking
 from sanatorio_allende.services.ntfy import send_ntfy
+from sanatorio_allende.services.web_push import PushMessage, send_web_push
 from sanatorio_allende.services.patient_allende import PatientAllende
 
 from .models import (
     BestAppointmentFound,
     FindAppointment,
     PacienteAllende,
+    PushSubscription,
 )
 
 
@@ -958,3 +960,80 @@ class BookFromNotificationView(View):
             send_ntfy(appointment.patient.ntfy_topic, title, message)
 
         return booking_response(result)
+
+
+class PushConfigView(LoginRequiredMixin, View):
+    """The VAPID public key the browser subscribes with; null when push is off"""
+
+    def get(self, request: HttpRequest) -> JsonResponse:
+        return JsonResponse(
+            {"success": True, "public_key": settings.VAPID_PUBLIC_KEY or None}
+        )
+
+
+@method_decorator(csrf_exempt, name="dispatch")
+class PushSubscriptionView(LoginRequiredMixin, View):
+    """The browsers where the current user turned on notifications"""
+
+    def post(self, request: HttpRequest) -> JsonResponse:
+        """Save the browser's PushSubscription (its toJSON() form)"""
+        assert isinstance(request.user, User)
+        try:
+            data = json.loads(request.body)
+        except json.JSONDecodeError:
+            return JsonResponse({"success": False, "error": "Invalid JSON"}, status=400)
+
+        endpoint = data.get("endpoint")
+        keys = data.get("keys") or {}
+        if not endpoint or not keys.get("p256dh") or not keys.get("auth"):
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "endpoint, keys.p256dh and keys.auth are required",
+                },
+                status=400,
+            )
+
+        # The same browser logged in as someone else now notifies them instead
+        PushSubscription.objects.update_or_create(
+            endpoint=endpoint,
+            defaults={
+                "user": request.user,
+                "p256dh": keys["p256dh"],
+                "auth": keys["auth"],
+            },
+        )
+        return JsonResponse({"success": True, "message": "Notifications turned on"})
+
+    def delete(self, request: HttpRequest) -> JsonResponse:
+        assert isinstance(request.user, User)
+        try:
+            data = json.loads(request.body)
+        except json.JSONDecodeError:
+            return JsonResponse({"success": False, "error": "Invalid JSON"}, status=400)
+
+        PushSubscription.objects.filter(
+            user=request.user, endpoint=data.get("endpoint")
+        ).delete()
+        return JsonResponse({"success": True, "message": "Notifications turned off"})
+
+
+@method_decorator(csrf_exempt, name="dispatch")
+class PushTestView(LoginRequiredMixin, View):
+    """Send a test notification to every browser of the current user"""
+
+    def post(self, request: HttpRequest) -> JsonResponse:
+        assert isinstance(request.user, User)
+        sent = send_web_push(
+            request.user,
+            PushMessage(
+                title="Turnos Médicos",
+                body="Notificación de prueba: las notificaciones están activadas.",
+            ),
+        )
+        if sent == 0:
+            return JsonResponse(
+                {"success": False, "error": "No device got the notification"},
+                status=502,
+            )
+        return JsonResponse({"success": True, "sent": sent})
