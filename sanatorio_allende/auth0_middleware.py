@@ -1,16 +1,19 @@
 import logging
-import traceback
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
+import jwt
 import requests
 from django.conf import settings
-from django.contrib.auth import get_user_model, login
+from django.contrib.auth import get_user_model
 from django.contrib.auth.models import User
 from django.http import HttpRequest, JsonResponse
 from django.utils.deprecation import MiddlewareMixin
-from jose import JWTError, jwt
 
 UserModel = get_user_model()
+logger = logging.getLogger(__name__)
+
+# Seconds to wait for Auth0 before giving up on a call
+AUTH0_TIMEOUT_SECONDS = 10
 
 # Paths reachable without an Auth0 token
 PUBLIC_PATHS = [
@@ -43,6 +46,7 @@ class Auth0Middleware(MiddlewareMixin):
         self.auth0_client_secret: Optional[str] = getattr(
             settings, "AUTH0_MANAGEMENT_CLIENT_SECRET", None
         )
+        self.allowed_client_ids: List[str] = settings.AUTH0_ALLOWED_CLIENT_IDS
 
         if not all(
             [
@@ -56,6 +60,16 @@ class Auth0Middleware(MiddlewareMixin):
             raise ValueError(
                 "AUTH0_DOMAIN, AUTH0_AUDIENCE, AUTH0_ISSUER, AUTH0_CLIENT_ID, and AUTH0_CLIENT_SECRET must be set in Django settings"
             )
+
+        # New users' profiles come from here, whatever audience the app uses
+        self.management_api_url = f"https://{self.auth0_domain}/api/v2/"
+
+        # Caches Auth0's signing keys, refetching them when they expire or when
+        # a token names a key it does not know (at most once every 30 seconds)
+        self.jwks_client = jwt.PyJWKClient(
+            f"https://{self.auth0_domain}/.well-known/jwks.json",
+            timeout=AUTH0_TIMEOUT_SECONDS,
+        )
 
     def process_request(self, request: HttpRequest) -> Optional[JsonResponse]:
         """
@@ -82,57 +96,37 @@ class Auth0Middleware(MiddlewareMixin):
         # Validate the token
         try:
             payload = self._validate_token(token)
-            user = self._get_or_create_user(payload)
-            login(request, user)
+        except jwt.PyJWTError as e:
+            # Anyone can send a bad token: not an error of ours
+            logger.warning("Rejected Auth0 token: %s", e)
+            return JsonResponse({"error": "Token validation failed."}, status=401)
+
+        try:
+            # The API is stateless: the token authenticates each request, so
+            # no session is opened (django.contrib.auth.login would write one)
+            request.user = self._get_or_create_user(payload)
             return None
-        except Exception as e:
-            logging.error(traceback.format_exc())
-            return JsonResponse({"error": f"Token validation failed."}, status=401)
+        except Exception:
+            logger.exception("Could not load the user of a valid Auth0 token")
+            return JsonResponse({"error": "Token validation failed."}, status=401)
 
     def _validate_token(self, token: str) -> Dict[str, Any]:
         """
         Validate the JWT token using Auth0's public key
         """
-        try:
-            # Get Auth0's public key
-            jwks_url = f"https://{self.auth0_domain}/.well-known/jwks.json"
-            jwks = requests.get(jwks_url).json()
-
-            # Decode the token header to get the key ID
-            unverified_header = jwt.get_unverified_header(token)
-            rsa_key = {}
-
-            for key in jwks["keys"]:
-                if key["kid"] == unverified_header["kid"]:
-                    rsa_key = {
-                        "kty": key["kty"],
-                        "kid": key["kid"],
-                        "use": key["use"],
-                        "n": key["n"],
-                        "e": key["e"],
-                    }
-                    break
-
-            if not rsa_key:
-                raise Exception("Unable to find appropriate key")
-
-            payload = jwt.decode(
-                token,
-                rsa_key,
-                algorithms=["RS256"],
-                audience=self.auth0_audience,
-                issuer=self.auth0_issuer,
-            )
-
-            return payload  # type: ignore
-
-        except JWTError as e:
-            if "expired" in str(e).lower():
-                raise Exception("Token has expired")
-            else:
-                raise Exception(f"Invalid token: {str(e)}")
-        except Exception as e:
-            raise Exception(f"Token validation error: {str(e)}")
+        signing_key = self.jwks_client.get_signing_key_from_jwt(token)
+        payload: Dict[str, Any] = jwt.decode(
+            token,
+            signing_key.key,
+            algorithms=["RS256"],
+            audience=self.auth0_audience,
+            issuer=self.auth0_issuer,
+            options={"require": ["exp", "iss", "aud", "sub"]},
+        )
+        # Any application of the tenant can get a token for the same audience
+        if payload.get("azp") not in self.allowed_client_ids:
+            raise jwt.InvalidTokenError("Token was issued to a client not allowed")
+        return payload
 
     def _get_or_create_user(self, payload: Dict[str, Any]) -> User:
         """
@@ -156,8 +150,8 @@ class Auth0Middleware(MiddlewareMixin):
 
         # Fetch user data from Auth0
         headers = {"Authorization": f"Bearer {management_token}"}
-        url = f"https://{self.auth0_domain}/api/v2/users/{user_id}"
-        response = requests.get(url, headers=headers)
+        url = f"{self.management_api_url}users/{user_id}"
+        response = requests.get(url, headers=headers, timeout=AUTH0_TIMEOUT_SECONDS)
 
         response.raise_for_status()
         auth0_user_data: Dict[str, Any] = response.json()
@@ -171,12 +165,12 @@ class Auth0Middleware(MiddlewareMixin):
         payload = {
             "client_id": self.auth0_client_id,
             "client_secret": self.auth0_client_secret,
-            "audience": self.auth0_audience,
+            "audience": self.management_api_url,
             "grant_type": "client_credentials",
             "scope": "read:users",
         }
 
-        response = requests.post(token_url, json=payload)
+        response = requests.post(token_url, json=payload, timeout=AUTH0_TIMEOUT_SECONDS)
         response.raise_for_status()
         access_token: str = response.json()["access_token"]
         return access_token

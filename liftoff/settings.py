@@ -191,6 +191,15 @@ AUTH0_AUDIENCE = os.environ.get(
 )
 AUTH0_ISSUER = os.environ.get("AUTH0_ISSUER", "https://daviddanielarch.auth0.com/")
 AUTH0_CLIENT_ID = os.environ.get("AUTH0_CLIENT_ID")
+# Auth0 applications whose tokens the API accepts (the token's azp claim),
+# comma separated. Defaults to the frontend's Single Page Application.
+AUTH0_ALLOWED_CLIENT_IDS = [
+    client_id.strip()
+    for client_id in os.environ.get(
+        "AUTH0_ALLOWED_CLIENT_IDS", "8IYHXBrV3fqEEfFsupCZNfXc8ikTS8CB"
+    ).split(",")
+    if client_id.strip()
+]
 
 AUTH0_MANAGEMENT_CLIENT_ID = os.environ.get("AUTH0_MANAGEMENT_CLIENT_ID")
 AUTH0_MANAGEMENT_CLIENT_SECRET = os.environ.get("AUTH0_MANAGEMENT_CLIENT_SECRET")
