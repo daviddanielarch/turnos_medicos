@@ -164,6 +164,33 @@ class TestTokenValidation:
 
 
 @pytest.mark.django_db
+class TestClientAllowlist:
+    """Only tokens issued to our own app are accepted, not any client of the tenant"""
+
+    def test_rejects_a_token_issued_to_another_client(
+        self, api: Client, settings: Any, alice: User
+    ) -> None:
+        token = make_token(settings, azp="another-client-of-the-tenant")
+
+        assert list_patients(api, token).status_code == 401
+
+    def test_rejects_a_token_that_does_not_say_which_client_it_was_issued_to(
+        self, api: Client, settings: Any, alice: User
+    ) -> None:
+        assert list_patients(api, make_token(settings, azp=None)).status_code == 401
+
+    def test_accepts_every_client_in_the_allowlist(
+        self, api: Client, settings: Any, alice: User
+    ) -> None:
+        settings.AUTH0_ALLOWED_CLIENT_IDS = [SPA_CLIENT_ID, "mobile-app"]
+
+        assert (
+            list_patients(api, make_token(settings, azp="mobile-app")).status_code
+            == 200
+        )
+
+
+@pytest.mark.django_db
 class TestJwksCache:
     def test_fetches_the_signing_keys_once_for_several_requests(
         self, api: Client, settings: Any, alice: User, fake_auth0: FakeAuth0

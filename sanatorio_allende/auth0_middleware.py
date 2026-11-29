@@ -1,6 +1,6 @@
 import logging
 import traceback
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 import jwt
 import requests
@@ -46,6 +46,7 @@ class Auth0Middleware(MiddlewareMixin):
         self.auth0_client_secret: Optional[str] = getattr(
             settings, "AUTH0_MANAGEMENT_CLIENT_SECRET", None
         )
+        self.allowed_client_ids: List[str] = settings.AUTH0_ALLOWED_CLIENT_IDS
 
         if not all(
             [
@@ -112,6 +113,9 @@ class Auth0Middleware(MiddlewareMixin):
             issuer=self.auth0_issuer,
             options={"require": ["exp", "iss", "aud", "sub"]},
         )
+        # Any application of the tenant can get a token for the same audience
+        if payload.get("azp") not in self.allowed_client_ids:
+            raise jwt.InvalidTokenError("Token was issued to a client not allowed")
         return payload
 
     def _get_or_create_user(self, payload: Dict[str, Any]) -> User:
