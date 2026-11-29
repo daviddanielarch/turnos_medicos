@@ -11,6 +11,8 @@ class PacienteAllende(models.Model):
     token = models.CharField(max_length=2048, null=True, blank=True)
     id_financiador = models.IntegerField(null=True, blank=True)
     id_plan = models.IntegerField(null=True, blank=True)
+    # ntfy.sh topic this patient's appointment notifications also go to
+    ntfy_topic = models.CharField(max_length=64, blank=True, default="")
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self) -> str:
@@ -79,6 +81,11 @@ class BestAppointmentFound(models.Model):
     id_recurso = models.IntegerField()
     id_tipo_recurso = models.IntegerField()
     doctor_name = models.CharField(max_length=255)
+
+    # Secret behind the Reservar button of the ntfy notification. A new one is
+    # made whenever the appointment changes, so an old button cannot book a
+    # time other than the one it announced.
+    booking_token = models.CharField(max_length=64, unique=True, null=True, blank=True)
 
     # Fields for appointment confirmation
     duracion_individual = models.IntegerField(null=True, blank=True)

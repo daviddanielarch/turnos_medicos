@@ -19,6 +19,11 @@ urlpatterns = [
         name="api_patients",
     ),
     path(
+        "api/patients/ntfy-test/",
+        views.PatientNtfyTestView.as_view(),
+        name="api_patient_ntfy_test",
+    ),
+    path(
         "api/find-appointments/",
         views.FindAppointmentView.as_view(),
         name="api_find_appointments",
@@ -32,6 +37,11 @@ urlpatterns = [
         "api/appointment/",
         views.AppointmentView.as_view(),
         name="api_appointment",
+    ),
+    path(
+        "api/appointment/book/<str:token>/",
+        views.BookFromNotificationView.as_view(),
+        name="api_book_from_notification",
     ),
     path(
         "api/device-registrations/",

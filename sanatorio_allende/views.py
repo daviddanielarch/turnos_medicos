@@ -1,4 +1,5 @@
 import json
+import re
 
 import requests
 from django.conf import settings
@@ -13,6 +14,8 @@ from django.views import View
 from django.views.decorators.csrf import csrf_exempt
 
 from sanatorio_allende.allende_api import Allende, UnauthorizedException
+from sanatorio_allende.services import booking
+from sanatorio_allende.services.ntfy import send_ntfy
 from sanatorio_allende.services.patient_allende import PatientAllende
 
 from .models import (
@@ -561,7 +564,7 @@ class PatientListView(LoginRequiredMixin, View):
         assert isinstance(request.user, User)
         # Optimized: Use only() to fetch specific fields
         patients = PacienteAllende.objects.filter(user=request.user).only(
-            "id", "name", "id_paciente", "docid", "updated_at"
+            "id", "name", "id_paciente", "docid", "ntfy_topic", "updated_at"
         )
 
         patients_data = []
@@ -572,6 +575,7 @@ class PatientListView(LoginRequiredMixin, View):
                     "name": patient.name,
                     "id_paciente": patient.id_paciente,
                     "docid": patient.docid,
+                    "ntfy_topic": patient.ntfy_topic,
                     "updated_at": (
                         patient.updated_at.isoformat() if patient.updated_at else None
                     ),
@@ -639,6 +643,70 @@ class PatientListView(LoginRequiredMixin, View):
                 "patient_id": existing_patient.id,
             }
         )
+
+    def patch(self, request: HttpRequest) -> JsonResponse:
+        """
+        Change a patient's Allende DNI or password, or their ntfy topic. New
+        credentials are checked with Allende first, and the stored token is
+        dropped so the next search logs in with them.
+        """
+        assert isinstance(request.user, User)
+        try:
+            data = json.loads(request.body)
+        except json.JSONDecodeError:
+            return JsonResponse({"success": False, "error": "Invalid JSON"}, status=400)
+
+        patient = PacienteAllende.objects.filter(
+            id=data.get("patient_id"), user=request.user
+        ).first()
+        if patient is None:
+            return JsonResponse(
+                {"success": False, "error": "Patient not found"}, status=404
+            )
+
+        update_fields = []
+
+        if "ntfy_topic" in data:
+            topic = (data["ntfy_topic"] or "").strip()
+            if topic and not NTFY_TOPIC.match(topic):
+                return JsonResponse(
+                    {
+                        "success": False,
+                        "error": "ntfy_topic must be up to 64 letters, digits, - or _",
+                    },
+                    status=400,
+                )
+            patient.ntfy_topic = topic
+            update_fields.append("ntfy_topic")
+
+        # An empty DNI or password means "keep the current one"
+        docid = (data.get("docid") or "").strip() or patient.docid
+        password = data.get("password") or patient.password
+        if (docid, password) != (patient.docid, patient.password):
+            if (
+                PacienteAllende.objects.filter(docid=docid)
+                .exclude(id=patient.id)
+                .exists()
+            ):
+                return JsonResponse(
+                    {
+                        "success": False,
+                        "error": "Patient already exists with this document ID",
+                    },
+                    status=400,
+                )
+            if not Allende.validate_credentials(dni=docid, password=password):
+                return JsonResponse(
+                    {"success": False, "error": "Invalid credentials"}, status=400
+                )
+            patient.docid = docid
+            patient.password = password
+            patient.token = None
+            update_fields += ["docid", "password", "token"]
+
+        if update_fields:
+            patient.save(update_fields=update_fields)
+        return JsonResponse({"success": True, "message": "Patient updated"})
 
     def delete(self, request: HttpRequest) -> JsonResponse:
         """Delete a patient"""
@@ -747,115 +815,22 @@ class AppointmentView(LoginRequiredMixin, View):
                 status=400,
             )
 
-        appointment_id = data.get("appointment_id")
-        # Optimized: Use select_related to fetch patient and appointment_wanted in one query
         appointment = get_object_or_404(
             BestAppointmentFound.objects.select_related(
-                "patient", "appointment_wanted"
-            ).only(
-                "id",
-                "confirmed",
-                "confirmed_id_turno",
-                "confirmed_at",
-                "id_recurso",
-                "id_tipo_recurso",
-                "patient__id_paciente",
-                "patient__id_financiador",
-                "patient__id_plan",
-                "patient__token",
-                "appointment_wanted__id_servicio",
-                "appointment_wanted__id_sucursal",
-                "appointment_wanted__id_especialidad",
-                "appointment_wanted__id_tipo_prestacion",
-                "appointment_wanted__id_prestacion",
+                "patient__user", "appointment_wanted"
             ),
-            id=appointment_id,
+            id=data.get("appointment_id"),
         )
-
-        if appointment.confirmed:
-            return JsonResponse(
-                {"success": False, "error": "Appointment is already confirmed"},
-                status=400,
-            )
-
-        patient = appointment.patient
-        assert isinstance(patient.id_paciente, str)
-        assert isinstance(patient.id_financiador, int)
-        assert isinstance(patient.id_plan, int)
-
-        appointment_data = {
-            "CriterioBusquedaDto": {
-                "IdPaciente": int(patient.id_paciente),
-                "IdServicio": appointment.appointment_wanted.id_servicio,
-                "IdSucursal": appointment.appointment_wanted.id_sucursal,
-                "IdRecurso": appointment.id_recurso,
-                "IdEspecialidad": appointment.appointment_wanted.id_especialidad,
-                "ControlarEdad": False,
-                "IdTipoDeTurno": appointment.appointment_wanted.id_tipo_prestacion,
-                "IdFinanciador": int(patient.id_financiador),
-                "IdTipoRecurso": appointment.id_tipo_recurso,
-                "IdPlan": int(patient.id_plan),
-                "Prestaciones": [
-                    {
-                        "IdPrestacion": appointment.appointment_wanted.id_prestacion,
-                        "IdItemSolicitudEstudios": 0,
-                    }
-                ],
-            },
-            "TurnoElegidoDto": {
-                "Fecha": timezone.localtime(appointment.datetime).strftime(
-                    "%Y-%m-%dT00:00:00"
-                ),
-                "Hora": timezone.localtime(appointment.datetime).strftime("%H:%M"),
-                "IdItemDePlantilla": appointment.id_item_plantilla,
-                "IdPlantillaTurno": appointment.id_plantilla_turno,
-                "IdSucursal": appointment.appointment_wanted.id_sucursal,
-                "DuracionIndividual": appointment.duracion_individual,
-                "RequisitoAdministrativoAlOtorgar": "DNI\nCredencial Financiador\n AUTORIZACION: Con autorización online",
-            },
-            "Observaciones": None,
-        }
-
-        try:
-            result = PatientAllende(patient).book_appointment(appointment_data)
-            if result.id_turno is None:
-                print(result.data)
-                return JsonResponse(
-                    {
-                        "success": False,
-                        "error": "No se pudo obtener el ID del turno",
-                    },
-                    status=400,
-                )
-
-            # Optimized: Update only specific fields
-            appointment.confirmed_id_turno = result.id_turno
-            appointment.confirmed = True
-            appointment.confirmed_at = timezone.now()
-            appointment.save(
-                update_fields=["confirmed_id_turno", "confirmed", "confirmed_at"]
-            )
-
-            return JsonResponse(
-                {"success": True, "message": "Appointment confirmed successfully"}
-            )
-
-        except UnauthorizedException:
+        if appointment.patient.user != request.user:
             return JsonResponse(
                 {
                     "success": False,
-                    "error": "Unauthorized - please re-authenticate",
+                    "error": "Appointment does not belong to the current user",
                 },
                 status=401,
             )
-        except requests.RequestException as e:
-            return JsonResponse(
-                {
-                    "success": False,
-                    "error": "Network error - please try again later",
-                },
-                status=503,
-            )
+
+        return booking_response(booking.book(appointment))
 
     def delete(self, request: HttpRequest) -> JsonResponse:
         """Cancel an appointment by calling the Allende cancel_appointment endpoint"""
@@ -932,3 +907,102 @@ class AppointmentView(LoginRequiredMixin, View):
                 },
                 status=503,
             )
+
+
+# The characters ntfy accepts in a topic name
+NTFY_TOPIC = re.compile(r"^[-_A-Za-z0-9]{1,64}$")
+
+
+@method_decorator(csrf_exempt, name="dispatch")
+class PatientNtfyTestView(LoginRequiredMixin, View):
+    """Publish a test notification to a patient's ntfy topic"""
+
+    def post(self, request: HttpRequest) -> JsonResponse:
+        assert isinstance(request.user, User)
+        try:
+            data = json.loads(request.body)
+        except json.JSONDecodeError:
+            return JsonResponse({"success": False, "error": "Invalid JSON"}, status=400)
+
+        patient = PacienteAllende.objects.filter(
+            id=data.get("patient_id"), user=request.user
+        ).first()
+        if patient is None:
+            return JsonResponse(
+                {"success": False, "error": "Patient not found"}, status=404
+            )
+        if not patient.ntfy_topic:
+            return JsonResponse(
+                {"success": False, "error": "The patient has no ntfy topic"},
+                status=400,
+            )
+
+        result = send_ntfy(
+            patient.ntfy_topic,
+            "Turnos Médicos",
+            f"Notificación de prueba para {patient.name}: ntfy está bien configurado.",
+        )
+        if not result.success:
+            return JsonResponse({"success": False, "error": result.error}, status=502)
+        return JsonResponse({"success": True, "message": "Test notification sent"})
+
+
+# How each booking failure reaches the app
+BOOKING_ERRORS = {
+    booking.BookingFailure.ALREADY_CONFIRMED: (
+        "Appointment is already confirmed",
+        400,
+    ),
+    booking.BookingFailure.REJECTED: ("No se pudo obtener el ID del turno", 400),
+    booking.BookingFailure.UNAUTHORIZED: (
+        "Unauthorized - please re-authenticate",
+        401,
+    ),
+    booking.BookingFailure.NETWORK: ("Network error - please try again later", 503),
+}
+
+
+def booking_response(result: booking.BookingResult) -> JsonResponse:
+    if result.failure is None:
+        return JsonResponse(
+            {"success": True, "message": "Appointment confirmed successfully"}
+        )
+    error, status = BOOKING_ERRORS[result.failure]
+    return JsonResponse({"success": False, "error": error}, status=status)
+
+
+@method_decorator(csrf_exempt, name="dispatch")
+class BookFromNotificationView(View):
+    """
+    The Reservar button of an ntfy notification. No login: the ntfy app calls
+    the link on its own, so the unguessable token in it is the credential.
+    The outcome is published back to the patient's topic, since the ntfy app
+    does not show the response.
+    """
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, token: str) -> JsonResponse:
+        appointment = get_object_or_404(
+            BestAppointmentFound.objects.select_related(
+                "patient", "appointment_wanted"
+            ),
+            booking_token=token,
+        )
+
+        result = booking.book(appointment)
+
+        when = timezone.localtime(appointment.datetime).strftime("%d/%m/%Y %H:%M")
+        if result.success:
+            title = "Turno reservado"
+            message = f"{appointment.doctor_name} - {when}"
+        else:
+            assert result.failure is not None
+            title = "No se pudo reservar el turno"
+            message = f"{appointment.doctor_name} - {when}: " + (
+                result.detail or BOOKING_ERRORS[result.failure][0]
+            )
+        if appointment.patient.ntfy_topic:
+            send_ntfy(appointment.patient.ntfy_topic, title, message)
+
+        return booking_response(result)

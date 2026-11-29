@@ -4,6 +4,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+import requests
 from conftest import (
     TEST_DOCTOR,
     TEST_DOCTOR_FIELDS,
@@ -781,3 +782,176 @@ class TestSpecialtySearchAppointments:
 
         notification = json.loads(mock_post.call_args[1]["data"])[0]
         assert "DRA. TRAUMA" in notification["title"]
+
+
+class TestNtfyNotifications:
+    """Appointment notifications also go to the patient's ntfy topic"""
+
+    @pytest.mark.django_db
+    @patch("sanatorio_allende.services.ntfy.requests.post")
+    def test_new_appointment_is_published_to_ntfy(
+        self, mock_post: Any, find_appointment: Any, patient: Any, user: Any
+    ) -> None:
+        patient.ntfy_topic = "turnos-david"
+        patient.save(update_fields=["ntfy_topic"])
+        mock_post.return_value.ok = True
+
+        AppointmentHandler.process_appointment(
+            appointment_to_find=find_appointment,
+            patient=patient,
+            user=user,
+            new_appointment_data={
+                "datetime": timezone.now() + datetime.timedelta(days=5),
+                "doctor": TEST_DOCTOR,
+            },
+        )
+
+        mock_post.assert_called_once()
+        assert mock_post.call_args[0][0] == "https://ntfy.sh"
+        published = mock_post.call_args[1]["json"]
+        assert published["topic"] == "turnos-david"
+        assert "¡Nuevo turno!" in published["title"]
+        assert TEST_DOCTOR.name in published["title"]
+        assert "Cardiología" in published["message"]
+
+    @pytest.mark.django_db
+    @patch("sanatorio_allende.services.ntfy.requests.post")
+    def test_ntfy_failure_does_not_stop_the_search(
+        self, mock_post: Any, find_appointment: Any, patient: Any, user: Any
+    ) -> None:
+        patient.ntfy_topic = "turnos-david"
+        patient.save(update_fields=["ntfy_topic"])
+        mock_post.side_effect = requests.ConnectionError("ntfy is down")
+
+        result = AppointmentHandler.process_appointment(
+            appointment_to_find=find_appointment,
+            patient=patient,
+            user=user,
+            new_appointment_data={
+                "datetime": timezone.now() + datetime.timedelta(days=5),
+                "doctor": TEST_DOCTOR,
+            },
+        )
+
+        assert result.action == AppointmentActionType.CREATED
+        assert BestAppointmentFound.objects.filter(
+            appointment_wanted=find_appointment
+        ).exists()
+
+    @pytest.mark.django_db
+    @patch("sanatorio_allende.services.ntfy.requests.post")
+    def test_patient_without_a_topic_gets_no_ntfy(
+        self, mock_post: Any, find_appointment: Any, patient: Any, user: Any
+    ) -> None:
+        AppointmentHandler.process_appointment(
+            appointment_to_find=find_appointment,
+            patient=patient,
+            user=user,
+            new_appointment_data={
+                "datetime": timezone.now() + datetime.timedelta(days=5),
+                "doctor": TEST_DOCTOR,
+            },
+        )
+
+        mock_post.assert_not_called()
+
+
+class TestBookingToken:
+    """Each found appointment carries the secret behind its Reservar button"""
+
+    @pytest.mark.django_db
+    def test_new_appointment_gets_a_booking_token(
+        self, find_appointment: Any, patient: Any, user: Any
+    ) -> None:
+        AppointmentHandler.process_appointment(
+            appointment_to_find=find_appointment,
+            patient=patient,
+            user=user,
+            new_appointment_data={
+                "datetime": timezone.now() + datetime.timedelta(days=5),
+                "doctor": TEST_DOCTOR,
+            },
+        )
+
+        found = BestAppointmentFound.objects.get(appointment_wanted=find_appointment)
+        assert len(found.booking_token or "") >= 32
+
+    @pytest.mark.django_db
+    def test_changed_appointment_gets_a_new_token(
+        self, find_appointment: Any, patient: Any, user: Any
+    ) -> None:
+        """An old notification's button must not book a different time"""
+        now = timezone.now()
+        existing = BestAppointmentFound.objects.create(
+            appointment_wanted=find_appointment,
+            patient=patient,
+            datetime=now + datetime.timedelta(days=10),
+            booking_token="old-token",
+            **TEST_DOCTOR_FIELDS,
+        )
+
+        AppointmentHandler.process_appointment(
+            appointment_to_find=find_appointment,
+            patient=patient,
+            user=user,
+            new_appointment_data={
+                "datetime": now + datetime.timedelta(days=2),
+                "doctor": TEST_DOCTOR,
+            },
+        )
+
+        existing.refresh_from_db()
+        assert existing.booking_token not in (None, "", "old-token")
+
+    @pytest.mark.django_db
+    @patch("sanatorio_allende.services.ntfy.requests.post")
+    def test_ntfy_notification_has_a_reservar_button(
+        self, mock_post: Any, find_appointment: Any, patient: Any, user: Any
+    ) -> None:
+        patient.ntfy_topic = "turnos-david"
+        patient.save(update_fields=["ntfy_topic"])
+        mock_post.return_value.ok = True
+
+        AppointmentHandler.process_appointment(
+            appointment_to_find=find_appointment,
+            patient=patient,
+            user=user,
+            new_appointment_data={
+                "datetime": timezone.now() + datetime.timedelta(days=5),
+                "doctor": TEST_DOCTOR,
+            },
+        )
+
+        token = BestAppointmentFound.objects.get(
+            appointment_wanted=find_appointment
+        ).booking_token
+        [button] = mock_post.call_args[1]["json"]["actions"]
+        assert button["action"] == "http"
+        assert button["label"] == "Reservar"
+        assert button["method"] == "POST"
+        assert button["url"].endswith(f"/api/appointment/book/{token}/")
+
+    @pytest.mark.django_db
+    @patch("sanatorio_allende.services.ntfy.requests.post")
+    def test_lost_appointment_notification_has_no_button(
+        self, mock_post: Any, find_appointment: Any, patient: Any, user: Any
+    ) -> None:
+        patient.ntfy_topic = "turnos-david"
+        patient.save(update_fields=["ntfy_topic"])
+        mock_post.return_value.ok = True
+        BestAppointmentFound.objects.create(
+            appointment_wanted=find_appointment,
+            patient=patient,
+            datetime=timezone.now() + datetime.timedelta(days=10),
+            booking_token="old-token",
+            **TEST_DOCTOR_FIELDS,
+        )
+
+        AppointmentHandler.process_appointment(
+            appointment_to_find=find_appointment,
+            patient=patient,
+            user=user,
+            new_appointment_data=None,
+        )
+
+        assert not mock_post.call_args[1]["json"].get("actions")

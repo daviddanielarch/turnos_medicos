@@ -87,7 +87,17 @@ export interface Patient {
     name: string;
     id_paciente: string | null;
     docid: string;
+    // ntfy.sh topic the patient's appointment notifications also go to; "" when none
+    ntfy_topic: string;
     updated_at: string | null;
+}
+
+export interface PatientChanges {
+    docid?: string;
+    // Leave out to keep the stored password
+    password?: string;
+    // "" turns ntfy off
+    ntfy_topic?: string;
 }
 
 interface PatientsResponse {
@@ -358,6 +368,21 @@ class ApiService {
      */
     async deletePatient(patientId: number) {
         return this.delete('/api/patients/', { patient_id: patientId });
+    }
+
+    /**
+     * Change a patient's Allende DNI or password (checked with Allende first)
+     * or their ntfy topic
+     */
+    async updatePatient(patientId: number, changes: PatientChanges) {
+        return this.patch('/api/patients/', { patient_id: patientId, ...changes });
+    }
+
+    /**
+     * Publish a test notification to the patient's ntfy topic
+     */
+    async sendPatientNtfyTest(patientId: number) {
+        return this.post('/api/patients/ntfy-test/', { patient_id: patientId });
     }
 
     /**
