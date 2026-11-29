@@ -4,6 +4,24 @@ from typing import Mapping
 API_HOST = "turnos-medicos.up.railway.app"
 FRONTEND_ORIGIN = "https://turnos-medicos-web.up.railway.app"
 
+# Start low: if HTTPS ever breaks, browsers stop insisting on it within a day
+DEFAULT_HSTS_SECONDS = 24 * 60 * 60
+
+
+def is_production(environ: Mapping[str, str]) -> bool:
+    """Railway always sets RAILWAY_ENVIRONMENT_NAME; local runs and tests don't"""
+    return bool(environ.get("RAILWAY_ENVIRONMENT_NAME"))
+
+
+def hsts_seconds_from(environ: Mapping[str, str]) -> int:
+    """
+    How long browsers must use HTTPS for the API (Strict-Transport-Security),
+    from DJANGO_HSTS_SECONDS. Zero outside production, which runs over HTTP.
+    """
+    if not is_production(environ):
+        return 0
+    return int(environ.get("DJANGO_HSTS_SECONDS", DEFAULT_HSTS_SECONDS))
+
 
 def allowed_hosts_from(environ: Mapping[str, str]) -> list[str]:
     """

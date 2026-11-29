@@ -1,7 +1,19 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
+from cryptography.fernet import Fernet
+from django.contrib.auth.models import User
 from django.test import Client
 
-from liftoff.deployment import allowed_hosts_from, cors_allowed_origins_from
+from liftoff.deployment import (
+    allowed_hosts_from,
+    cors_allowed_origins_from,
+    hsts_seconds_from,
+    is_production,
+)
 
 API_HOST = "turnos-medicos.up.railway.app"
 FRONTEND_ORIGIN = "https://turnos-medicos-web.up.railway.app"
@@ -96,3 +108,89 @@ class TestCors:
         headers = preflight(FRONTEND_ORIGIN)
 
         assert "access-control-allow-credentials" not in headers
+
+
+class TestHttps:
+    def test_production_is_where_railway_runs_the_app(self) -> None:
+        assert is_production({"RAILWAY_ENVIRONMENT_NAME": "production"})
+        assert not is_production({})
+
+    def test_production_asks_browsers_to_use_https_for_a_day(self) -> None:
+        """
+        A short max-age first: if HTTPS breaks, browsers forget it in a day
+        """
+        assert hsts_seconds_from({"RAILWAY_ENVIRONMENT_NAME": "production"}) == 86400
+
+    def test_the_hsts_max_age_can_be_raised_from_the_environment(self) -> None:
+        environ = {
+            "RAILWAY_ENVIRONMENT_NAME": "production",
+            "DJANGO_HSTS_SECONDS": "31536000",
+        }
+
+        assert hsts_seconds_from(environ) == 31536000
+
+    def test_local_runs_over_http_get_no_hsts(self) -> None:
+        assert hsts_seconds_from({"DJANGO_HSTS_SECONDS": "31536000"}) == 0
+
+    def test_production_passes_djangos_deployment_checklist(self) -> None:
+        """
+        Runs `manage.py check --deploy` as Railway would start the app. The only
+        warnings left are on purpose: no SSL redirect (security.W008), since
+        Railway's healthcheck reaches the app over plain HTTP, and no HSTS
+        preload (security.W021), which is hard to undo.
+        """
+        project_root = Path(__file__).resolve().parents[2]
+        environ = {
+            **os.environ,
+            "RAILWAY_ENVIRONMENT_NAME": "production",
+            "DJANGO_SECRET_KEY": "x" * 20 + "a-long-and-varied-secret-key-0123456789",
+            "PATIENT_CREDENTIALS_KEYS": Fernet.generate_key().decode(),
+        }
+
+        result = subprocess.run(
+            [sys.executable, "manage.py", "check", "--deploy"],
+            cwd=project_root,
+            env=environ,
+            capture_output=True,
+            text=True,
+        )
+
+        warnings = {
+            word.strip(":)")
+            for word in (result.stdout + result.stderr).split()
+            if word.startswith("(security.")
+        }
+        assert warnings == {"(security.W008", "(security.W021"}, result.stderr
+
+    @pytest.mark.django_db
+    def test_the_admin_login_works_behind_railways_https_proxy(self) -> None:
+        """
+        Railway's proxy talks to the app over HTTP and says the visitor used
+        HTTPS in X-Forwarded-Proto. Unless Django trusts that header (or lists
+        the site in CSRF_TRUSTED_ORIGINS), the admin's CSRF check compares the
+        browser's https:// Origin to http:// and refuses the login.
+        """
+        User.objects.create_superuser("owner", password="a-test-password")
+        client = Client(enforce_csrf_checks=True)
+        through_proxy = {"Host": API_HOST, "X-Forwarded-Proto": "https"}
+        client.get("/admin/login/", headers=through_proxy)
+
+        response = client.post(
+            "/admin/login/",
+            {
+                "username": "owner",
+                "password": "a-test-password",
+                "csrfmiddlewaretoken": client.cookies["csrftoken"].value,
+            },
+            headers={**through_proxy, "Origin": f"https://{API_HOST}"},
+        )
+
+        assert response.status_code == 302
+
+    @pytest.mark.django_db
+    def test_responses_forbid_framing_and_content_sniffing(self) -> None:
+        response = Client().get("/login/")
+
+        assert response.headers["X-Frame-Options"] == "DENY"
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
+        assert response.headers["Referrer-Policy"] == "same-origin"

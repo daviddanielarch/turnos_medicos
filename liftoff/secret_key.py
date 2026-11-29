@@ -2,6 +2,8 @@ from typing import Mapping
 
 from django.core.exceptions import ImproperlyConfigured
 
+from liftoff.deployment import is_production
+
 # Only for local runs and tests. Anything signed with it can be forged, since
 # this file is public.
 DEVELOPMENT_SECRET_KEY = "insecure-local-development-key-never-used-in-production"
@@ -16,7 +18,7 @@ def secret_key_from(environ: Mapping[str, str]) -> str:
     key = environ.get("DJANGO_SECRET_KEY", "").strip()
     if key:
         return key
-    if environ.get("RAILWAY_ENVIRONMENT_NAME"):
+    if is_production(environ):
         raise ImproperlyConfigured(
             "DJANGO_SECRET_KEY must be set: without it anyone could forge sessions"
         )

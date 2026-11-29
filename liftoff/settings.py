@@ -16,7 +16,12 @@ from pathlib import Path
 import sentry_sdk
 
 from liftoff.credentials_keys import credentials_keys_from
-from liftoff.deployment import allowed_hosts_from, cors_allowed_origins_from
+from liftoff.deployment import (
+    allowed_hosts_from,
+    cors_allowed_origins_from,
+    hsts_seconds_from,
+    is_production,
+)
 from liftoff.secret_key import secret_key_from
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -152,7 +157,18 @@ STATICFILES_DIRS = [os.path.join(BASE_DIR, "static")]
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-CSRF_TRUSTED_ORIGINS = ["https://turnos-medicos.up.railway.app/*"]
+# Railway's proxy ends HTTPS and tells the app in X-Forwarded-Proto. Trusting it
+# makes Django see production requests as secure, so the admin's CSRF check
+# matches the browser's https:// Origin without CSRF_TRUSTED_ORIGINS.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# Cookies only over HTTPS in production; local runs and tests use plain HTTP
+SESSION_COOKIE_SECURE = is_production(os.environ)
+CSRF_COOKIE_SECURE = is_production(os.environ)
+# Raise DJANGO_HSTS_SECONDS once HTTPS has been fine for a while. No preload:
+# it can't be undone quickly. SECURE_SSL_REDIRECT stays off because Railway's
+# healthcheck calls the app over plain HTTP and must not get a redirect.
+SECURE_HSTS_SECONDS = hsts_seconds_from(os.environ)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 
 # Only the web app may call the API from a browser. Its Bearer token travels in
 # a header, so browsers are not allowed to attach cookies (no
