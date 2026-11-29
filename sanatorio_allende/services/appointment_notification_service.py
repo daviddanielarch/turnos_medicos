@@ -8,6 +8,7 @@ from sanatorio_allende.services.appointment_processor import (
     AppointmentProcessor,
     NotificationType,
 )
+from sanatorio_allende.services.ntfy import send_ntfy
 from sanatorio_allende.services.push_notifications import PushNotificationService
 
 
@@ -21,6 +22,7 @@ class AppointmentNotificationService:
         appointment_datetime: datetime.datetime,
         notification_type: NotificationType,
         user: User,
+        ntfy_topic: str = "",
     ) -> Dict[str, Any]:
         """
         Send push notification for appointment updates
@@ -30,6 +32,7 @@ class AppointmentNotificationService:
             appointment_datetime: The appointment datetime
             message_type: Type of message ("new", "lost", etc.)
             user: The user to send notification to
+            ntfy_topic: The patient's ntfy.sh topic to also publish to, if any
 
         Returns:
             Dictionary with notification result
@@ -61,16 +64,28 @@ class AppointmentNotificationService:
             appointment_data, appointment_datetime, notification_type
         )
 
+        body = (
+            f"{appointment_data.doctor_name} - {appointment_data.especialidad_name} "
+            f"({appointment_data.tipo_de_turno_name})"
+        )
+
         # Send push notification
         push_result = PushNotificationService.send_notification(
             title=push_title,
-            body=f"{appointment_data.doctor_name} - {appointment_data.especialidad_name} "
-            f"({appointment_data.tipo_de_turno_name})",
+            body=body,
             data={"type": "appointment_update", "appointment": notification_data},
             sound="default",
             priority="high",
             user=user,
         )
+
+        if ntfy_topic:
+            ntfy_result = send_ntfy(ntfy_topic, push_title, body)
+            print(
+                "ntfy notification sent"
+                if ntfy_result.success
+                else f"ntfy notification failed: {ntfy_result.error}"
+            )
 
         return push_result
 

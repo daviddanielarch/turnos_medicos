@@ -1,4 +1,5 @@
 import json
+import re
 
 import requests
 from django.conf import settings
@@ -13,6 +14,7 @@ from django.views import View
 from django.views.decorators.csrf import csrf_exempt
 
 from sanatorio_allende.allende_api import Allende, UnauthorizedException
+from sanatorio_allende.services.ntfy import send_ntfy
 from sanatorio_allende.services.patient_allende import PatientAllende
 
 from .models import (
@@ -561,7 +563,7 @@ class PatientListView(LoginRequiredMixin, View):
         assert isinstance(request.user, User)
         # Optimized: Use only() to fetch specific fields
         patients = PacienteAllende.objects.filter(user=request.user).only(
-            "id", "name", "id_paciente", "docid", "updated_at"
+            "id", "name", "id_paciente", "docid", "ntfy_topic", "updated_at"
         )
 
         patients_data = []
@@ -572,6 +574,7 @@ class PatientListView(LoginRequiredMixin, View):
                     "name": patient.name,
                     "id_paciente": patient.id_paciente,
                     "docid": patient.docid,
+                    "ntfy_topic": patient.ntfy_topic,
                     "updated_at": (
                         patient.updated_at.isoformat() if patient.updated_at else None
                     ),
@@ -639,6 +642,70 @@ class PatientListView(LoginRequiredMixin, View):
                 "patient_id": existing_patient.id,
             }
         )
+
+    def patch(self, request: HttpRequest) -> JsonResponse:
+        """
+        Change a patient's Allende DNI or password, or their ntfy topic. New
+        credentials are checked with Allende first, and the stored token is
+        dropped so the next search logs in with them.
+        """
+        assert isinstance(request.user, User)
+        try:
+            data = json.loads(request.body)
+        except json.JSONDecodeError:
+            return JsonResponse({"success": False, "error": "Invalid JSON"}, status=400)
+
+        patient = PacienteAllende.objects.filter(
+            id=data.get("patient_id"), user=request.user
+        ).first()
+        if patient is None:
+            return JsonResponse(
+                {"success": False, "error": "Patient not found"}, status=404
+            )
+
+        update_fields = []
+
+        if "ntfy_topic" in data:
+            topic = (data["ntfy_topic"] or "").strip()
+            if topic and not NTFY_TOPIC.match(topic):
+                return JsonResponse(
+                    {
+                        "success": False,
+                        "error": "ntfy_topic must be up to 64 letters, digits, - or _",
+                    },
+                    status=400,
+                )
+            patient.ntfy_topic = topic
+            update_fields.append("ntfy_topic")
+
+        # An empty DNI or password means "keep the current one"
+        docid = (data.get("docid") or "").strip() or patient.docid
+        password = data.get("password") or patient.password
+        if (docid, password) != (patient.docid, patient.password):
+            if (
+                PacienteAllende.objects.filter(docid=docid)
+                .exclude(id=patient.id)
+                .exists()
+            ):
+                return JsonResponse(
+                    {
+                        "success": False,
+                        "error": "Patient already exists with this document ID",
+                    },
+                    status=400,
+                )
+            if not Allende.validate_credentials(dni=docid, password=password):
+                return JsonResponse(
+                    {"success": False, "error": "Invalid credentials"}, status=400
+                )
+            patient.docid = docid
+            patient.password = password
+            patient.token = None
+            update_fields += ["docid", "password", "token"]
+
+        if update_fields:
+            patient.save(update_fields=update_fields)
+        return JsonResponse({"success": True, "message": "Patient updated"})
 
     def delete(self, request: HttpRequest) -> JsonResponse:
         """Delete a patient"""
@@ -932,3 +999,41 @@ class AppointmentView(LoginRequiredMixin, View):
                 },
                 status=503,
             )
+
+
+# The characters ntfy accepts in a topic name
+NTFY_TOPIC = re.compile(r"^[-_A-Za-z0-9]{1,64}$")
+
+
+@method_decorator(csrf_exempt, name="dispatch")
+class PatientNtfyTestView(LoginRequiredMixin, View):
+    """Publish a test notification to a patient's ntfy topic"""
+
+    def post(self, request: HttpRequest) -> JsonResponse:
+        assert isinstance(request.user, User)
+        try:
+            data = json.loads(request.body)
+        except json.JSONDecodeError:
+            return JsonResponse({"success": False, "error": "Invalid JSON"}, status=400)
+
+        patient = PacienteAllende.objects.filter(
+            id=data.get("patient_id"), user=request.user
+        ).first()
+        if patient is None:
+            return JsonResponse(
+                {"success": False, "error": "Patient not found"}, status=404
+            )
+        if not patient.ntfy_topic:
+            return JsonResponse(
+                {"success": False, "error": "The patient has no ntfy topic"},
+                status=400,
+            )
+
+        result = send_ntfy(
+            patient.ntfy_topic,
+            "Turnos Médicos",
+            f"Notificación de prueba para {patient.name}: ntfy está bien configurado.",
+        )
+        if not result.success:
+            return JsonResponse({"success": False, "error": result.error}, status=502)
+        return JsonResponse({"success": True, "message": "Test notification sent"})

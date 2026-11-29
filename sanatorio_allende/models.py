@@ -11,6 +11,8 @@ class PacienteAllende(models.Model):
     token = models.CharField(max_length=2048, null=True, blank=True)
     id_financiador = models.IntegerField(null=True, blank=True)
     id_plan = models.IntegerField(null=True, blank=True)
+    # ntfy.sh topic this patient's appointment notifications also go to
+    ntfy_topic = models.CharField(max_length=64, blank=True, default="")
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self) -> str:

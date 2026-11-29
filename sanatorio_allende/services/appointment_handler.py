@@ -238,6 +238,7 @@ class AppointmentHandler:
                 notification_datetime,
                 comparison_result.notification_type,
                 user,
+                ntfy_topic=patient.ntfy_topic,
             )
             AppointmentNotificationService.log_notification_result(
                 push_result, appointment_data, comparison_result.notification_type
