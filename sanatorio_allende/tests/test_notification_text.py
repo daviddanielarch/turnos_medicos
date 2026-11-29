@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from sanatorio_allende.services.notification_text import appointment_when
+from sanatorio_allende.services.notification_text import appointment_when, prettify
 
 CORDOBA = ZoneInfo("America/Argentina/Cordoba")
 UTC = datetime.timezone.utc
@@ -57,3 +57,22 @@ class TestAppointmentWhen:
         next_year = at(6, 11, month=1, year=2026)
 
         assert appointment_when(next_year, NOW) == "martes 6/1/2026, 11:00"
+
+
+class TestPrettify:
+    @pytest.mark.parametrize(
+        "allende, shown",
+        [
+            ("DRA. PEREYRA", "Dra. Pereyra"),
+            ("DERMATOLOGÍA", "Dermatología"),
+            ("CIRUGIA DE CABEZA Y CUELLO", "Cirugia de Cabeza y Cuello"),
+            ("DE LA FUENTE, MARÍA", "De la Fuente, María"),
+        ],
+    )
+    def test_turns_allende_capitals_into_title_case(
+        self, allende: str, shown: str
+    ) -> None:
+        assert prettify(allende) == shown
+
+    def test_leaves_names_already_in_mixed_case(self) -> None:
+        assert prettify("Primera vez") == "Primera vez"

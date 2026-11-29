@@ -1,6 +1,7 @@
 """How appointments read in a push notification"""
 
 import datetime
+import re
 
 from django.utils import timezone
 
@@ -28,3 +29,25 @@ def appointment_when(appointment: datetime.datetime, now: datetime.datetime) -> 
             day += f"/{local.year}"
 
     return f"{day}, {local:%H:%M}"
+
+
+# Same rule as prettify() in frontend/src/format.ts, so a doctor reads the
+# same in the app and in its notifications
+CONNECTORS = {"a", "con", "de", "del", "e", "el", "en", "la", "las", "los", "y"}
+WORD = re.compile(r"[^\W\d_]+")
+
+
+def prettify(text: str) -> str:
+    """Allende sends names in capitals; show them in title case instead"""
+    if text != text.upper():
+        return text
+
+    words = 0
+
+    def title_case(match: re.Match[str]) -> str:
+        nonlocal words
+        word = match.group()
+        words += 1
+        return word if words > 1 and word in CONNECTORS else word.capitalize()
+
+    return WORD.sub(title_case, text.lower())
