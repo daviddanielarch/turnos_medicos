@@ -311,6 +311,14 @@ class ApiService {
     }
 
     /**
+     * Delete a find appointment and the appointments it found. The backend
+     * refuses it with "Has a booked appointment" while one is booked.
+     */
+    async deleteFindAppointment(appointmentId: number) {
+        return this.delete('/api/find-appointments/', { appointment_id: appointmentId });
+    }
+
+    /**
      * Get best appointments
      */
     async getBestAppointments(patient_id?: number) {

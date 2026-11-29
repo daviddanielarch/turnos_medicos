@@ -1021,6 +1021,12 @@ p {
     border-top: 1px solid var(--divider);
 }
 
+.modal-danger-zone {
+    margin-top: 24px;
+    padding-top: 12px;
+    border-top: 1px solid var(--divider);
+}
+
 @media (max-width: 639px) {
     .modal-footer > .btn {
         flex: 1;
