@@ -23,6 +23,16 @@ def hsts_seconds_from(environ: Mapping[str, str]) -> int:
     return int(environ.get("DJANGO_HSTS_SECONDS", DEFAULT_HSTS_SECONDS))
 
 
+def admin_enabled_from(environ: Mapping[str, str]) -> bool:
+    """
+    Whether to serve the Django admin, from DJANGO_ADMIN_ENABLED. On by
+    default locally; off by default in production, where its login has no rate
+    limit or second factor.
+    """
+    default = "false" if is_production(environ) else "true"
+    return environ.get("DJANGO_ADMIN_ENABLED", default).strip().lower() == "true"
+
+
 def allowed_hosts_from(environ: Mapping[str, str]) -> list[str]:
     """
     Hosts Django answers for: the production API, the host Railway's

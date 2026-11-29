@@ -1,14 +1,19 @@
+import importlib
 import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, Iterator
 
 import pytest
 from cryptography.fernet import Fernet
 from django.contrib.auth.models import User
 from django.test import Client
+from django.urls import clear_url_caches
 
+import liftoff.urls
 from liftoff.deployment import (
+    admin_enabled_from,
     allowed_hosts_from,
     cors_allowed_origins_from,
     hsts_seconds_from,
@@ -194,3 +199,41 @@ class TestHttps:
         assert response.headers["X-Frame-Options"] == "DENY"
         assert response.headers["X-Content-Type-Options"] == "nosniff"
         assert response.headers["Referrer-Policy"] == "same-origin"
+
+
+@pytest.fixture
+def admin_disabled(settings: Any) -> Iterator[None]:
+    """The URLs as production loads them without DJANGO_ADMIN_ENABLED"""
+    enabled = settings.ADMIN_ENABLED
+    settings.ADMIN_ENABLED = False
+    importlib.reload(liftoff.urls)
+    clear_url_caches()
+    yield
+    settings.ADMIN_ENABLED = enabled
+    importlib.reload(liftoff.urls)
+    clear_url_caches()
+
+
+class TestAdmin:
+    def test_production_has_no_admin_unless_the_owner_turns_it_on(self) -> None:
+        production = {"RAILWAY_ENVIRONMENT_NAME": "production"}
+
+        assert not admin_enabled_from(production)
+        assert admin_enabled_from({**production, "DJANGO_ADMIN_ENABLED": "true"})
+        assert not admin_enabled_from({**production, "DJANGO_ADMIN_ENABLED": "no"})
+
+    def test_local_runs_have_the_admin(self) -> None:
+        assert admin_enabled_from({})
+        assert not admin_enabled_from({"DJANGO_ADMIN_ENABLED": "false"})
+
+    @pytest.mark.django_db
+    def test_a_disabled_admin_is_not_found(self, admin_disabled: None) -> None:
+        """
+        The admin has no rate limit or second factor, so in production its
+        login page is not even there unless the owner needs it.
+        """
+        assert Client().get("/admin/login/").status_code == 404
+
+    @pytest.mark.django_db
+    def test_an_enabled_admin_is_served(self) -> None:
+        assert Client().get("/admin/login/").status_code == 200

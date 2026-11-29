@@ -17,6 +17,7 @@ import sentry_sdk
 
 from liftoff.credentials_keys import credentials_keys_from
 from liftoff.deployment import (
+    admin_enabled_from,
     allowed_hosts_from,
     cors_allowed_origins_from,
     hsts_seconds_from,
@@ -176,7 +177,8 @@ SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 # CORS_ALLOW_CREDENTIALS). Extra origins come from CORS_ALLOWED_ORIGINS.
 CORS_ALLOWED_ORIGINS = cors_allowed_origins_from(os.environ)
 
-# Admin site configuration
+# Admin site configuration. Off in production unless DJANGO_ADMIN_ENABLED=true
+ADMIN_ENABLED = admin_enabled_from(os.environ)
 ADMIN_SITE_HEADER = "Turnos"
 ADMIN_SITE_TITLE = "Turnos"
 ADMIN_INDEX_TITLE = "Welcome to Turnos Admin"
