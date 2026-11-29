@@ -162,6 +162,8 @@ class FakeAllende:
         self.valid_token = TEST_FRESH_ALLENDE_TOKEN
         self.password = TEST_PATIENT_PASSWORD
         self.login_count = 0
+        # Appointments Allende was asked to book
+        self.bookings = 0
 
     @staticmethod
     def _response(status_code: int, payload: Any = None) -> MagicMock:
@@ -199,6 +201,7 @@ class FakeAllende:
                 },
             )
         if url.endswith("turnos/Asignar"):
+            self.bookings += 1
             return self._response(200, {"Entidad": {"Id": TEST_CONFIRMED_ID_TURNO}})
         if url.endswith("turnos/CancelarTurno"):
             return self._response(200, {"IsOk": True, "Message": ""})

@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 """
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 import sentry_sdk
@@ -196,6 +197,10 @@ sentry_sdk.init(
 BACKEND_PUBLIC_URL = os.environ.get(
     "BACKEND_PUBLIC_URL", "https://turnos-medicos.up.railway.app"
 ).rstrip("/")
+# How long a notification's Reservar link can book. A found appointment can stay
+# open for days, but a notification is acted on soon after it arrives; later
+# the app still books it. A better time found later comes with a new link.
+BOOKING_LINK_TTL = timedelta(hours=int(os.environ.get("BOOKING_LINK_TTL_HOURS", "24")))
 
 # Web push (VAPID). The private key is the 32-byte P-256 scalar and the public
 # key the uncompressed point, both base64url. Without them no push is sent.

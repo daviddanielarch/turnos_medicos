@@ -10,7 +10,10 @@ from conftest import (
     TEST_DURACION_INDIVIDUAL,
     TEST_ID_ITEM_PLANTILLA,
     TEST_ID_PLANTILLA_TURNO,
+    FakeAllende,
 )
+from django.test import Client
+from django.urls import reverse
 from django.utils import timezone
 
 from sanatorio_allende.allende_api import AllendeDoctor
@@ -701,6 +704,58 @@ class TestBookingToken:
 
         existing.refresh_from_db()
         assert existing.booking_token not in (None, "", "old-token")
+
+    @staticmethod
+    def book_from_link(appointment: BestAppointmentFound) -> Any:
+        return Client().post(
+            reverse(
+                "sanatorio_allende:api_book_from_notification",
+                args=[appointment.booking_token],
+            )
+        )
+
+    @pytest.mark.django_db
+    def test_new_appointment_link_books(
+        self, find_appointment: Any, patient: Any, fake_allende: FakeAllende
+    ) -> None:
+        AppointmentHandler.process_appointment(
+            appointment_to_find=find_appointment,
+            patient=patient,
+            new_appointment_data={
+                "datetime": timezone.now() + datetime.timedelta(days=5),
+                "doctor": TEST_DOCTOR,
+            },
+        )
+
+        found = BestAppointmentFound.objects.get(appointment_wanted=find_appointment)
+        assert self.book_from_link(found).status_code == 200
+
+    @pytest.mark.django_db
+    def test_changed_appointment_link_starts_a_new_lifetime(
+        self, find_appointment: Any, patient: Any, fake_allende: FakeAllende
+    ) -> None:
+        """A better time found days later is announced with a link that works"""
+        now = timezone.now()
+        existing = BestAppointmentFound.objects.create(
+            appointment_wanted=find_appointment,
+            patient=patient,
+            datetime=now + datetime.timedelta(days=10),
+            booking_token="old-token",
+            booking_token_created_at=now - datetime.timedelta(days=3),
+            **TEST_DOCTOR_FIELDS,
+        )
+
+        AppointmentHandler.process_appointment(
+            appointment_to_find=find_appointment,
+            patient=patient,
+            new_appointment_data={
+                "datetime": now + datetime.timedelta(days=2),
+                "doctor": TEST_DOCTOR,
+            },
+        )
+
+        existing.refresh_from_db()
+        assert self.book_from_link(existing).status_code == 200
 
 
 class TestWebPushNotifications:

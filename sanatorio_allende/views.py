@@ -941,12 +941,18 @@ class AppointmentView(LoginRequiredMixin, View):
             )
 
 
+# Shown by the service worker when a notification's link no longer books
+BOOKING_LINK_GONE = (
+    "Este link ya no sirve para reservar. Abrí la app para ver el turno."
+)
+
 # How each booking failure reaches the app
 BOOKING_ERRORS = {
     booking.BookingFailure.ALREADY_CONFIRMED: (
         "Appointment is already confirmed",
         400,
     ),
+    booking.BookingFailure.LINK_EXPIRED: (BOOKING_LINK_GONE, 410),
     booking.BookingFailure.REJECTED: ("No se pudo obtener el ID del turno", 400),
     booking.BookingFailure.UNAUTHORIZED: (
         "Unauthorized - please re-authenticate",
@@ -976,14 +982,18 @@ class BookFromNotificationView(View):
     http_method_names = ["post"]
 
     def post(self, request: HttpRequest, token: str) -> JsonResponse:
-        appointment = get_object_or_404(
-            BestAppointmentFound.objects.select_related(
-                "patient", "appointment_wanted"
-            ),
-            booking_token=token,
+        appointment = (
+            BestAppointmentFound.objects.select_related("patient", "appointment_wanted")
+            .filter(booking_token=token)
+            .first()
         )
+        if appointment is None:
+            # Never made, or dropped once the appointment was booked
+            return JsonResponse(
+                {"success": False, "error": BOOKING_LINK_GONE}, status=404
+            )
 
-        return booking_response(booking.book(appointment))
+        return booking_response(booking.book_from_link(appointment))
 
 
 class PushConfigView(LoginRequiredMixin, View):

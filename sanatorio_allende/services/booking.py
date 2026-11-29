@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum
 from typing import Optional
 
@@ -13,6 +14,8 @@ from sanatorio_allende.services.patient_allende import PatientAllende
 
 class BookingFailure(Enum):
     ALREADY_CONFIRMED = "already_confirmed"
+    # The notification's link is too old, or its appointment passed or was dismissed
+    LINK_EXPIRED = "link_expired"
     # Allende answered but gave no appointment id, e.g. the slot was taken
     REJECTED = "rejected"
     UNAUTHORIZED = "unauthorized"
@@ -38,6 +41,23 @@ def booking_url(booking_token: str) -> str:
     return f"{settings.BACKEND_PUBLIC_URL}/api/appointment/book/{booking_token}/"
 
 
+def book_from_link(appointment: BestAppointmentFound) -> BookingResult:
+    """Book from a notification's link, while what it announced still holds"""
+    if not _link_is_live(appointment, timezone.now()):
+        return BookingResult(BookingFailure.LINK_EXPIRED)
+    return book(appointment)
+
+
+def _link_is_live(appointment: BestAppointmentFound, now: datetime) -> bool:
+    created_at = appointment.booking_token_created_at
+    return (
+        created_at is not None
+        and now - created_at < settings.BOOKING_LINK_TTL
+        and appointment.datetime > now
+        and not appointment.not_interested
+    )
+
+
 def book(appointment: BestAppointmentFound) -> BookingResult:
     """Book a found appointment at Allende and mark it confirmed"""
     if appointment.confirmed:
@@ -61,7 +81,16 @@ def book(appointment: BestAppointmentFound) -> BookingResult:
     appointment.confirmed_id_turno = result.id_turno
     appointment.confirmed = True
     appointment.confirmed_at = timezone.now()
-    appointment.save(update_fields=["confirmed_id_turno", "confirmed", "confirmed_at"])
+    # Booked, so the notification's link has done its job
+    appointment.drop_booking_token()
+    appointment.save(
+        update_fields=[
+            "confirmed_id_turno",
+            "confirmed",
+            "confirmed_at",
+            *BestAppointmentFound.BOOKING_TOKEN_FIELDS,
+        ]
+    )
     return BookingResult()
 
 
