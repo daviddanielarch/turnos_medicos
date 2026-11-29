@@ -23,6 +23,7 @@ from liftoff.deployment import (
     is_production,
 )
 from liftoff.secret_key import secret_key_from
+from liftoff.sentry import sentry_options_from
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -202,13 +203,8 @@ except ModuleNotFoundError:
     pass
 
 
-sentry_sdk.init(
-    dsn=SENTRY_DSN,
-    send_default_pii=True,
-    traces_sample_rate=1.0,
-    profile_session_sample_rate=1.0,
-    profile_lifecycle="trace",
-)
+# No personal data, request bodies or tokens reach Sentry
+sentry_sdk.init(dsn=SENTRY_DSN, **sentry_options_from(os.environ))
 
 # Where the backend is reachable from outside, for links sent in notifications
 BACKEND_PUBLIC_URL = os.environ.get(
