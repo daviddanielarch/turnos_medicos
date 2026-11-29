@@ -804,7 +804,7 @@ class TestWebPushNotifications:
         )
 
         _, message = mock_push.call_args[0]
-        assert "María Gómez" in message.title
+        assert "María Gómez" in message.body
         for text in (message.title, message.body):
             assert patient.docid not in text
 
