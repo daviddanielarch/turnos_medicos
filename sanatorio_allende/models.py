@@ -1,5 +1,8 @@
+import secrets
+
 from django.contrib.auth.models import User
 from django.db import models
+from django.utils import timezone
 
 
 class PacienteAllende(models.Model):
@@ -97,8 +100,12 @@ class BestAppointmentFound(models.Model):
 
     # Secret behind the Reservar button of the push notification. A new one is
     # made whenever the appointment changes, so an old button cannot book a
-    # time other than the one it announced.
+    # time other than the one it announced. It is dropped once the appointment
+    # is booked, so cancelling later does not bring the link back, and it stops
+    # working BOOKING_LINK_TTL after it was made, since the link travels in a
+    # URL and ends up in logs.
     booking_token = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    booking_token_created_at = models.DateTimeField(null=True, blank=True)
 
     # Fields for appointment confirmation
     duracion_individual = models.IntegerField(null=True, blank=True)
@@ -109,6 +116,19 @@ class BestAppointmentFound(models.Model):
     confirmed_id_turno = models.IntegerField(null=True, blank=True)
     confirmed = models.BooleanField(default=False)
     confirmed_at = models.DateTimeField(null=True, blank=True)
+
+    # What to save after renewing or dropping the booking token
+    BOOKING_TOKEN_FIELDS = ["booking_token", "booking_token_created_at"]
+
+    def renew_booking_token(self) -> None:
+        """Unguessable, so whoever has it is whoever got the notification"""
+        self.booking_token = secrets.token_urlsafe(32)
+        self.booking_token_created_at = timezone.now()
+
+    def drop_booking_token(self) -> None:
+        """The notification's link no longer books this appointment"""
+        self.booking_token = None
+        self.booking_token_created_at = None
 
     def __str__(self) -> str:
         return f"{self.doctor_name} - {self.datetime}"
