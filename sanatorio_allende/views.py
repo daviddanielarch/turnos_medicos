@@ -15,6 +15,7 @@ from django.views.decorators.csrf import csrf_exempt
 
 from sanatorio_allende.allende_api import Allende, UnauthorizedException
 from sanatorio_allende.services import booking
+from sanatorio_allende.services.credential_checks import take_credential_check
 from sanatorio_allende.services.web_push import PushMessage, send_web_push
 from sanatorio_allende.services.patient_allende import PatientAllende
 
@@ -588,6 +589,15 @@ class BestAppointmentListView(LoginRequiredMixin, View):
             )
 
 
+MAX_PATIENTS_PER_USER = 10
+
+
+def too_many_credential_checks() -> JsonResponse:
+    return JsonResponse(
+        {"success": False, "error": "Too many credential checks"}, status=429
+    )
+
+
 @method_decorator(csrf_exempt, name="dispatch")
 class PatientListView(LoginRequiredMixin, View):
     """Class-based view for listing patients"""
@@ -645,6 +655,16 @@ class PatientListView(LoginRequiredMixin, View):
                 },
                 status=400,
             )
+
+        if (
+            PacienteAllende.objects.filter(user=request.user).count()
+            >= MAX_PATIENTS_PER_USER
+        ):
+            return JsonResponse(
+                {"success": False, "error": "Patient limit reached"}, status=400
+            )
+        if not take_credential_check(request.user.id):
+            return too_many_credential_checks()
 
         if not Allende.validate_credentials(dni=docid, password=password):
             return JsonResponse(
@@ -725,6 +745,8 @@ class PatientListView(LoginRequiredMixin, View):
                     },
                     status=400,
                 )
+            if not take_credential_check(request.user.id):
+                return too_many_credential_checks()
             if not Allende.validate_credentials(dni=docid, password=password):
                 return JsonResponse(
                     {"success": False, "error": "Invalid credentials"}, status=400

@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.test import Client
 from django.utils import timezone
 
@@ -45,6 +46,12 @@ TEST_DOCTOR_FIELDS = {
     "id_tipo_recurso": TEST_DOCTOR.id_tipo_recurso,
     "doctor_name": TEST_DOCTOR.name,
 }
+
+
+@pytest.fixture(autouse=True)
+def empty_cache() -> None:
+    """What one test counts in the cache, like credential checks, starts at zero in the next"""
+    cache.clear()
 
 
 @pytest.fixture

@@ -2167,3 +2167,83 @@ class TestPushSubscriptions:
             response = client.post(reverse("sanatorio_allende:api_push_test"))
 
         assert response.status_code == 502
+
+
+class TestCredentialCheckLimits:
+    """
+    Every patient added or edited is a login at Allende. Unlimited, the app
+    would let anyone guess Allende passwords, and Allende may then block the
+    server for everyone.
+    """
+
+    URL = "sanatorio_allende:api_patients"
+
+    def add_patient(self, client: Any, docid: str, password: str) -> Any:
+        return client.post(
+            reverse(self.URL),
+            json.dumps({"name": "Otro", "docid": docid, "password": password}),
+            content_type="application/json",
+        )
+
+    def edit_password(self, client: Any, patient: Any, password: str) -> Any:
+        return client.patch(
+            reverse(self.URL),
+            json.dumps({"patient_id": patient.id, "password": password}),
+            content_type="application/json",
+        )
+
+    @pytest.mark.django_db
+    def test_sixth_check_in_an_hour_is_refused_without_asking_allende(
+        self, client: Any, fake_allende: FakeAllende
+    ) -> None:
+        for attempt in range(5):
+            response = self.add_patient(client, "87654321", f"guess-{attempt}")
+            assert response.json()["error"] == "Invalid credentials"
+
+        response = self.add_patient(client, "87654321", TEST_PATIENT_PASSWORD)
+
+        assert response.status_code == 429
+        assert response.json()["error"] == "Too many credential checks"
+        assert fake_allende.login_count == 5
+        assert not PacienteAllende.objects.exists()
+
+    @pytest.mark.django_db
+    def test_editing_a_patient_counts_towards_the_same_limit(
+        self, client: Any, patient: Any, fake_allende: FakeAllende
+    ) -> None:
+        for attempt in range(3):
+            self.add_patient(client, "87654321", f"guess-{attempt}")
+        for attempt in range(2):
+            self.edit_password(client, patient, f"guess-{attempt}")
+
+        response = self.edit_password(client, patient, "another-guess")
+
+        assert response.status_code == 429
+        assert fake_allende.login_count == 5
+
+    @pytest.mark.django_db
+    def test_each_user_has_their_own_limit(
+        self, client: Any, evil_client: Any, fake_allende: FakeAllende
+    ) -> None:
+        for attempt in range(5):
+            self.add_patient(client, "87654321", f"guess-{attempt}")
+
+        response = self.add_patient(evil_client, "11111111", TEST_PATIENT_PASSWORD)
+
+        assert response.status_code == 200
+
+    @pytest.mark.django_db
+    def test_eleventh_patient_is_refused_without_asking_allende(
+        self, client: Any, user: Any, fake_allende: FakeAllende
+    ) -> None:
+        for number in range(10):
+            PacienteAllende.objects.create(
+                user=user, name=f"Paciente {number}", docid=f"{number}", password="x"
+            )
+
+        response = self.add_patient(client, "87654321", TEST_PATIENT_PASSWORD)
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "Patient limit reached"
+        assert fake_allende.login_count == 0
+        assert PacienteAllende.objects.filter(user=user).count() == 10
