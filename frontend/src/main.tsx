@@ -7,6 +7,9 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { AUTH0_CONFIG } from "./config";
 import { PatientProvider } from "./patient";
+import { keepAppUpdated } from "./pwa";
+
+keepAppUpdated();
 
 createRoot(document.getElementById("root")!).render(
     <StrictMode>

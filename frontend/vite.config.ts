@@ -7,6 +7,8 @@ export default defineConfig({
         react(),
         VitePWA({
             registerType: "autoUpdate",
+            // Registered by src/pwa.ts, which also reloads onto a new version
+            injectRegister: false,
             includeAssets: ["favicon.png", "apple-touch-icon.png"],
             manifest: {
                 name: "Turnos Médicos",
@@ -26,6 +28,11 @@ export default defineConfig({
             workbox: {
                 // The API and Auth0 are always fetched from the network
                 navigateFallbackDenylist: [/^\/api\//],
+                // A new version takes over right away instead of waiting for every
+                // tab to close; src/pwa.ts then reloads onto it. The plugin only
+                // sets these itself when it injects the registration script.
+                skipWaiting: true,
+                clientsClaim: true,
             },
         }),
     ],
