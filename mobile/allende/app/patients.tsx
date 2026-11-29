@@ -1,4 +1,5 @@
 import CustomHeader from '@/src/components/CustomHeader';
+import EditPatientModal from '@/src/components/EditPatientModal';
 import { COLORS } from '@/src/constants/constants';
 import { useAuth0Context } from '@/src/contexts/Auth0Context';
 import { usePatientContext } from '@/src/contexts/PatientContext';
@@ -25,6 +26,7 @@ export default function PatientsScreen() {
     const [refreshing, setRefreshing] = useState(false);
     const [showAddModal, setShowAddModal] = useState(false);
     const [deletingPatientId, setDeletingPatientId] = useState<number | null>(null);
+    const [editingPatient, setEditingPatient] = useState<Patient | null>(null);
 
     // Form state
     const [formData, setFormData] = useState({
@@ -171,10 +173,22 @@ export default function PatientsScreen() {
                     <Text style={styles.patientDetails}>
                         DNI: {item.docid}
                     </Text>
+                    {item.ntfy_topic !== '' && (
+                        <Text style={styles.patientDetails}>
+                            ntfy: {item.ntfy_topic}
+                        </Text>
+                    )}
                     <Text style={styles.patientDate}>
                         Actualizado: {item.updated_at ? new Date(item.updated_at).toLocaleDateString('es-AR') : 'N/A'}
                     </Text>
                 </View>
+                <TouchableOpacity
+                    style={styles.editButton}
+                    onPress={() => setEditingPatient(item)}
+                    accessibilityLabel="Editar paciente"
+                >
+                    <Ionicons name="create-outline" size={20} color="white" />
+                </TouchableOpacity>
                 <TouchableOpacity
                     style={[
                         styles.deleteButton,
@@ -328,6 +342,15 @@ export default function PatientsScreen() {
                     </View>
                 </View>
             </Modal>
+
+            <EditPatientModal
+                patient={editingPatient}
+                onClose={() => setEditingPatient(null)}
+                onSaved={() => {
+                    setEditingPatient(null);
+                    loadPatients();
+                }}
+            />
         </View>
     );
 }
@@ -455,6 +478,12 @@ const styles = StyleSheet.create({
     patientDate: {
         fontSize: 12,
         color: '#999',
+    },
+    editButton: {
+        backgroundColor: COLORS.PRIMARY,
+        padding: 12,
+        borderRadius: 8,
+        marginLeft: 12,
     },
     deleteButton: {
         backgroundColor: '#dc3545',
