@@ -3,6 +3,8 @@ resource "railway_service" "buscar_turnos" {
   project_id    = railway_project.allende-turnos.id
   cron_schedule = "*/5 * * * *"
   config_path   = "terraform/configs/buscar_turnos.json"
+  # Deployed by .github/workflows/django.yml with `railway up` after the tests pass.
+  # Do not connect a GitHub repo here: it deploys every push a second time, without the tests.
 
   lifecycle {
     ignore_changes = [
