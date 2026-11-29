@@ -659,17 +659,7 @@ class PatientListView(LoginRequiredMixin, View):
                 status=400,
             )
 
-        # Optimized: Use get_or_create to avoid duplicate queries
-        existing_patient, created = PacienteAllende.objects.get_or_create(
-            docid=docid,
-            defaults={
-                "user": request.user,
-                "name": name,
-                "password": password,
-            },
-        )
-
-        if not created:
+        if PacienteAllende.objects.with_docid(docid).exists():
             return JsonResponse(
                 {
                     "success": False,
@@ -677,17 +667,20 @@ class PatientListView(LoginRequiredMixin, View):
                 },
                 status=400,
             )
+        new_patient = PacienteAllende.objects.create(
+            user=request.user, name=name, docid=docid, password=password
+        )
 
         # A new account's first patient is the one the app works on
         SelectedPatient.objects.get_or_create(
-            user=request.user, defaults={"patient": existing_patient}
+            user=request.user, defaults={"patient": new_patient}
         )
 
         return JsonResponse(
             {
                 "success": True,
                 "message": "Patient created successfully",
-                "patient_id": existing_patient.id,
+                "patient_id": new_patient.id,
             }
         )
 
@@ -718,7 +711,7 @@ class PatientListView(LoginRequiredMixin, View):
         password = data.get("password") or patient.password
         if (docid, password) != (patient.docid, patient.password):
             if (
-                PacienteAllende.objects.filter(docid=docid)
+                PacienteAllende.objects.with_docid(docid)
                 .exclude(id=patient.id)
                 .exists()
             ):
