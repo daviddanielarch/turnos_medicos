@@ -16,7 +16,7 @@ types-requests==2.32.4.20250809
 pre-commit==3.6.0
 
 # Testing
-pytest==8.0.0
+pytest==9.0.3
 pytest-django==4.8.0
 pytest-cov==4.1.0
 coverage==7.4.1 
