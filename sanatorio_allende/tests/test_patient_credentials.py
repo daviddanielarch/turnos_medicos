@@ -6,7 +6,7 @@ database, and read back in plain text by the app.
 import importlib
 import json
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, Iterator
 from unittest.mock import patch
 
 import pytest
@@ -225,7 +225,19 @@ def migrate_to(target: tuple) -> None:
     executor.migrate([target])
 
 
+def migrate_to_latest() -> None:
+    executor = MigrationExecutor(connection)
+    executor.loader.build_graph()
+    executor.migrate(executor.loader.graph.leaf_nodes())
+
+
 class TestMigration:
+    @pytest.fixture(autouse=True)
+    def back_to_the_latest_schema(self) -> Iterator[None]:
+        # These tests move the schema back; later migrations must be there again
+        yield
+        migrate_to_latest()
+
     @pytest.mark.django_db(transaction=True)
     def test_encrypts_the_patients_already_stored(self, user: User) -> None:
         migrate_to(BEFORE_ENCRYPTION)

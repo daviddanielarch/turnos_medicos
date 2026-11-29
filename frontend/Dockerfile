@@ -6,8 +6,10 @@ WORKDIR /app
 # Railway passes service variables as build args when they are declared here.
 ARG VITE_API_HOST
 ARG VITE_AUTH0_CLIENT_ID
+ARG VITE_AUTH0_AUDIENCE
 ENV VITE_API_HOST=$VITE_API_HOST \
-    VITE_AUTH0_CLIENT_ID=$VITE_AUTH0_CLIENT_ID
+    VITE_AUTH0_CLIENT_ID=$VITE_AUTH0_CLIENT_ID \
+    VITE_AUTH0_AUDIENCE=$VITE_AUTH0_AUDIENCE
 
 COPY package.json package-lock.json ./
 RUN npm ci
