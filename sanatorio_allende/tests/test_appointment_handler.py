@@ -435,7 +435,7 @@ class TestAppointmentHandler:
             doctor_name="Dr. Test",
             especialidad_name="Test Specialty",
             tipo_de_turno_name="Test Appointment",
-            patient_dni="12345678",
+            patient_name="Juan Pérez",
             desired_timeframe="2 weeks",
             duracion_individual=TEST_DURACION_INDIVIDUAL,
             id_plantilla_turno=TEST_ID_PLANTILLA_TURNO,
@@ -446,7 +446,7 @@ class TestAppointmentHandler:
         assert appointment_data_obj.doctor_name == "Dr. Test"
         assert appointment_data_obj.especialidad_name == "Test Specialty"
         assert appointment_data_obj.tipo_de_turno_name == "Test Appointment"
-        assert appointment_data_obj.patient_dni == "12345678"
+        assert appointment_data_obj.patient_name == "Juan Pérez"
         assert appointment_data_obj.desired_timeframe == "2 weeks"
         assert appointment_data_obj.duracion_individual == TEST_DURACION_INDIVIDUAL
         assert appointment_data_obj.id_plantilla_turno == TEST_ID_PLANTILLA_TURNO
@@ -457,7 +457,7 @@ class TestAppointmentHandler:
             doctor_name="Dr. Test",
             especialidad_name="Test Specialty",
             tipo_de_turno_name="Test Appointment",
-            patient_dni="12345678",
+            patient_name="Juan Pérez",
             desired_timeframe="2 weeks",
         )
 
@@ -498,9 +498,9 @@ class TestAppointmentHandler:
         # Verify the notification carries the appointment information
         mock_push.assert_called_once()
         _, notification = mock_push.call_args[0]
-        assert "Dr. Juan Pérez" in notification.title
+        assert "Dr. Juan Pérez" in notification.body
         assert "Cardiología" in notification.body
-        assert "CONSULTA" in notification.body
+        assert "Consulta" in notification.body
 
     @pytest.mark.django_db
     @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
@@ -595,8 +595,8 @@ class TestSpecialtySearchAppointments:
         )
 
         _, notification = mock_push.call_args[0]
-        assert "DRA. TRAUMA" in notification.title
-        assert "TRAUMATOLOGIA" in notification.body
+        assert "Dra. Trauma" in notification.body
+        assert "Traumatologia" in notification.body
 
     @pytest.mark.django_db
     @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
@@ -654,7 +654,7 @@ class TestSpecialtySearchAppointments:
         )
 
         _, notification = mock_push.call_args[0]
-        assert "DRA. TRAUMA" in notification.title
+        assert "Dra. Trauma" in notification.body
 
 
 class TestBookingToken:
@@ -726,7 +726,7 @@ class TestWebPushNotifications:
         ).booking_token
         assert pushed_user == user
         assert "¡Nuevo turno!" in message.title
-        assert TEST_DOCTOR.name in message.title
+        assert TEST_DOCTOR.name in message.body
         assert "Cardiología" in message.body
         assert message.booking_url.endswith(f"/api/appointment/book/{token}/")
 

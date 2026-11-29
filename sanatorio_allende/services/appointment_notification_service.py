@@ -2,13 +2,14 @@ import datetime
 from typing import Optional
 
 from django.contrib.auth.models import User
+from django.utils import timezone
 
 from sanatorio_allende.services.appointment_processor import (
     AppointmentData,
-    AppointmentProcessor,
     NotificationType,
 )
 from sanatorio_allende.services.booking import booking_url
+from sanatorio_allende.services.notification_text import appointment_when, prettify
 from sanatorio_allende.services.web_push import PushMessage, send_web_push
 
 
@@ -34,24 +35,24 @@ class AppointmentNotificationService:
             booking_token: When given, the notification gets a Reservar button
             user: Whose browsers get the web push; none without one
         """
-        datetime_str = AppointmentProcessor.format_appointment_datetime(
-            appointment_datetime
-        )
-
         if notification_type == NotificationType.NEW:
             title_prefix = "¡Nuevo turno!"
         elif notification_type == NotificationType.UPDATED:
             title_prefix = "Turno actualizado"
         else:
             title_prefix = "Turno perdido"
+        # Day and time first: phones cut long titles at the end
         title = (
-            f"{title_prefix} - {appointment_data.patient_dni} - "
-            f"{appointment_data.doctor_name} - {datetime_str}"
+            f"{title_prefix} {appointment_when(appointment_datetime, timezone.now())}"
         )
 
-        body = (
-            f"{appointment_data.doctor_name} - {appointment_data.especialidad_name} "
-            f"({appointment_data.tipo_de_turno_name})"
+        body = " · ".join(
+            [
+                prettify(appointment_data.doctor_name),
+                prettify(appointment_data.especialidad_name),
+                prettify(appointment_data.tipo_de_turno_name),
+                f"para {prettify(appointment_data.patient_name)}",
+            ]
         )
 
         link = booking_url(booking_token) if booking_token else None

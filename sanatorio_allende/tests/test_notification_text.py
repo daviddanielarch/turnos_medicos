@@ -12,7 +12,9 @@ UTC = datetime.timezone.utc
 NOW = datetime.datetime(2025, 11, 30, 9, 0, tzinfo=CORDOBA)
 
 
-def at(day: int, hour: int, minute: int = 0, month: int = 12, year: int = 2025):
+def at(
+    day: int, hour: int, minute: int = 0, month: int = 12, year: int = 2025
+) -> datetime.datetime:
     return datetime.datetime(year, month, day, hour, minute, tzinfo=CORDOBA)
 
 

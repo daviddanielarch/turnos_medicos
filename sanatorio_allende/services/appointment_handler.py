@@ -3,7 +3,6 @@ from datetime import datetime
 from enum import Enum
 from typing import Optional
 
-from django.utils import timezone
 
 from sanatorio_allende.models import (
     BestAppointmentFound,
@@ -126,7 +125,7 @@ class AppointmentHandler:
             doctor_name=doctor_name,
             especialidad_name=appointment_to_find.especialidad,
             tipo_de_turno_name=appointment_to_find.nombre_tipo_prestacion,
-            patient_dni=patient.docid,
+            patient_name=patient.name,
             desired_timeframe=appointment_to_find.desired_timeframe
             or FindAppointment.DEFAULT_DESIRED_TIMEFRAME,
             duracion_individual=new_appointment_data.get("duracion_individual"),
@@ -226,8 +225,9 @@ class AppointmentHandler:
                 if comparison_result.action == AppointmentAction.REMOVE_EXISTING
                 else comparison_result.new_datetime
             )
+            # Every notified comparison names the appointment it is about
+            assert notification_datetime is not None
 
-            notification_datetime = timezone.localtime(notification_datetime)
             AppointmentNotificationService.send_appointment_notification(
                 appointment_data,
                 notification_datetime,
