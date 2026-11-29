@@ -1513,15 +1513,25 @@ class TestAppointmentViewDelete:
         assert data["error"] == "Appointment is not confirmed"
 
     @pytest.mark.django_db
+    @patch("sanatorio_allende.allende_api.requests.post")
     def test_delete_appointment_for_other_user(
-        self, evil_client: Any, best_appointment_found: Any
+        self, mock_post: Any, evil_client: Any, best_appointment_found: Any
     ) -> None:
-        """Test DELETE request for an appointment belonging to another user"""
-        # Mark the appointment as confirmed first
+        """Another user can't cancel a patient's booking, even when Allende would accept it"""
         best_appointment_found.confirmed = True
         best_appointment_found.confirmed_at = timezone.now()
         best_appointment_found.confirmed_id_turno = "12345"
         best_appointment_found.save()
+        mock_post.return_value = MagicMock(
+            status_code=200,
+            json=lambda: {
+                "IsOk": True,
+                "Message": "Turno cancelado exitosamente",
+                "HasWarnings": False,
+                "WarningMessage": "",
+                "IdEntidadValidada": 0,
+            },
+        )
 
         url = reverse("sanatorio_allende:api_appointment")
         data = {"appointment_id": best_appointment_found.id}
@@ -1530,6 +1540,9 @@ class TestAppointmentViewDelete:
         )
 
         assert response.status_code == 401
+        mock_post.assert_not_called()
+        best_appointment_found.refresh_from_db()
+        assert best_appointment_found.confirmed is True
 
     @pytest.mark.django_db
     def test_delete_appointment_unauthorized(

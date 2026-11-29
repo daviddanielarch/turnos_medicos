@@ -876,9 +876,19 @@ class AppointmentView(LoginRequiredMixin, View):
                 "patient__id_financiador",
                 "patient__id_plan",
                 "patient__token",
+                "patient__user_id",
             ),
             id=appointment_id,
         )
+        # Cancelling uses the patient's own Allende session, so only their user may
+        if appointment.patient.user_id != request.user.id:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Appointment does not belong to the current user",
+                },
+                status=401,
+            )
 
         if not appointment.confirmed:
             return JsonResponse(
