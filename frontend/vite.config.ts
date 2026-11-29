@@ -1,5 +1,6 @@
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
+import { APP_NAME } from "./src/brand";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
@@ -18,8 +19,8 @@ export default defineConfig({
             // badge-96.png is precached so notifications show it offline too
             includeAssets: ["favicon.png", "apple-touch-icon.png", "badge-96.png"],
             manifest: {
-                name: "Turnos Médicos",
-                short_name: "Turnos",
+                name: APP_NAME,
+                short_name: APP_NAME,
                 description: "Turnos liberados en el Sanatorio Allende",
                 lang: "es",
                 start_url: "/",
