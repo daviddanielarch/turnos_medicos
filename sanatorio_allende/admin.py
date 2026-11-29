@@ -3,7 +3,6 @@ from django.contrib import admin
 
 from .models import (
     BestAppointmentFound,
-    DeviceRegistration,
     FindAppointment,
     PacienteAllende,
 )
@@ -39,19 +38,3 @@ class PacienteAllendeAdmin(admin.ModelAdmin):
     list_display = ["name", "id_paciente", "id_financiador", "id_plan"]
     list_filter = ["id_paciente", "id_financiador", "id_plan"]
     search_fields = ["id_paciente", "name"]
-
-
-@admin.register(DeviceRegistration)
-class DeviceRegistrationAdmin(admin.ModelAdmin):
-    list_display = ["platform", "push_token_short", "is_active", "created_at"]
-    list_filter = ["platform", "is_active", "created_at"]
-    search_fields = ["push_token"]
-    readonly_fields = ["created_at", "updated_at"]
-    list_editable = ["is_active"]
-
-    def push_token_short(self, obj: DeviceRegistration) -> str:
-        return (
-            obj.push_token[:30] + "..." if len(obj.push_token) > 30 else obj.push_token
-        )
-
-    push_token_short.short_description = "Push Token"  # type: ignore

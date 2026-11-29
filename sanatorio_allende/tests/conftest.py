@@ -11,7 +11,6 @@ from django.utils import timezone
 from sanatorio_allende.allende_api import AllendeDoctor
 from sanatorio_allende.models import (
     BestAppointmentFound,
-    DeviceRegistration,
     FindAppointment,
     PacienteAllende,
 )
@@ -153,11 +152,11 @@ def best_appointment_found(
 
 
 @pytest.fixture
-def device_registration(user: User) -> DeviceRegistration:
-    """Create a test device registration"""
-    return DeviceRegistration.objects.create(
-        user=user, push_token="test_push_token_123", platform="expo", is_active=True
-    )
+def patient_with_ntfy_topic(patient: PacienteAllende) -> PacienteAllende:
+    """The test patient, subscribed to an ntfy topic so notifications get sent"""
+    patient.ntfy_topic = "turnos-test"
+    patient.save(update_fields=["ntfy_topic"])
+    return patient
 
 
 class FakeAllende:

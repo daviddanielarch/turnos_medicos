@@ -1,7 +1,6 @@
 import time
 from typing import TYPE_CHECKING, Any
 
-from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
 from django.db import connection
 from sentry_sdk.crons import monitor
@@ -106,7 +105,6 @@ class Command(BaseCommand):
                 continue
 
             assert isinstance(patient.id_paciente, str)
-            assert isinstance(patient.user, User)
 
             allende = Allende(patient.token)
             appointments_to_find = FindAppointment.objects.filter(
@@ -126,7 +124,6 @@ class Command(BaseCommand):
                 result = AppointmentHandler.process_appointment(
                     appointment_to_find=appointment_to_find,
                     patient=patient,
-                    user=patient.user,
                     new_appointment_data=new_best_appointment_data,
                 )
 

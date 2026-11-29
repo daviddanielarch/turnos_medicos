@@ -32,7 +32,6 @@ from django.utils import timezone
 from sanatorio_allende.auth0_middleware import is_public_path
 from sanatorio_allende.models import (
     BestAppointmentFound,
-    DeviceRegistration,
     FindAppointment,
     PacienteAllende,
 )
@@ -1029,76 +1028,6 @@ class TestPatientListView:
         )
 
         assert response.status_code == 404
-
-
-class TestDeviceRegistrationView:
-    """Test cases for DeviceRegistrationView"""
-
-    @pytest.mark.django_db
-    def test_post_register_device_new(self, client: Any) -> None:
-        """Test successful POST request to register new device"""
-        url = reverse("sanatorio_allende:api_register_device")
-        data = {
-            "push_token": "new_push_token_123",
-            "platform": "expo",
-        }
-        response = client.post(url, json.dumps(data), content_type="application/json")
-
-        assert response.status_code == 200
-        response_data = json.loads(response.content)
-        assert response_data["success"] is True
-        assert "Device registered successfully" in response_data["message"]
-        assert response_data["created"] is True
-
-    @pytest.mark.django_db
-    def test_post_register_device_existing(
-        self, client: Any, device_registration: Any
-    ) -> None:
-        """Test POST request to update existing device"""
-        url = reverse("sanatorio_allende:api_register_device")
-        data = {
-            "push_token": device_registration.push_token,
-            "platform": "ios",
-        }
-        response = client.post(url, json.dumps(data), content_type="application/json")
-
-        assert response.status_code == 200
-        response_data = json.loads(response.content)
-        assert response_data["success"] is True
-        assert "Device registered successfully" in response_data["message"]
-        assert response_data["created"] is False
-
-        # Verify the device was updated
-        device_registration.refresh_from_db()
-        assert device_registration.platform == "ios"
-        assert device_registration.is_active is True
-
-    @pytest.mark.django_db
-    def test_post_register_device_missing_token(self, client: Any) -> None:
-        """Test POST request without push_token"""
-        url = reverse("sanatorio_allende:api_register_device")
-        data = {"platform": "expo"}
-        response = client.post(url, json.dumps(data), content_type="application/json")
-
-        assert response.status_code == 400
-        response_data = json.loads(response.content)
-        assert response_data["success"] is False
-        assert "push_token is required" in response_data["error"]
-
-    @pytest.mark.django_db
-    def test_post_register_device_default_platform(self, client: Any) -> None:
-        """Test POST request with default platform"""
-        url = reverse("sanatorio_allende:api_register_device")
-        data = {"push_token": "test_token_123"}
-        response = client.post(url, json.dumps(data), content_type="application/json")
-
-        assert response.status_code == 200
-        response_data = json.loads(response.content)
-        assert response_data["success"] is True
-
-        # Verify default platform was used
-        device = DeviceRegistration.objects.get(push_token="test_token_123")
-        assert device.platform == "expo"
 
 
 class TestConfirmAppointmentView:

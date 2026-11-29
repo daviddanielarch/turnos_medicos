@@ -219,29 +219,3 @@ class AppointmentProcessor:
             Formatted datetime string
         """
         return appointment_datetime.strftime("%d/%m/%Y %H:%M")
-
-    @classmethod
-    def create_notification_data(
-        cls,
-        appointment_data: AppointmentData,
-        appointment_datetime: datetime.datetime,
-        notification_type: NotificationType,
-    ) -> Dict[str, Any]:
-        """
-        Create notification data for push notifications
-
-        Args:
-            appointment_data: Appointment information
-            appointment_datetime: The appointment datetime
-            notification_type: Type of notification (NEW, LOST, etc.)
-
-        Returns:
-            Dictionary with notification data
-        """
-        return {
-            "name": appointment_data.doctor_name,
-            "especialidad": appointment_data.especialidad_name,
-            "tipo_de_turno": appointment_data.tipo_de_turno_name,
-            "datetime": cls.format_appointment_datetime(appointment_datetime),
-            "message_type": notification_type.value,
-        }
