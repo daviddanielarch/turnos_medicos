@@ -11,6 +11,9 @@ import requests
 HTTP_OK = 200
 HTTP_UNAUTHORIZED = 401
 
+# Seconds to wait for Allende before giving up on a call
+ALLENDE_TIMEOUT_SECONDS = 15
+
 # Allende's resource type for doctors, which the patient portal also assumes
 # when a first-appointment entry comes without one
 DOCTOR_RESOURCE_TYPE = 1
@@ -80,6 +83,7 @@ class Allende:
         """Log in the same way the patient portal does and return the access token"""
         response = requests.post(
             TOKEN_URL,
+            timeout=ALLENDE_TIMEOUT_SECONDS,
             headers={"Authorization": PORTAL_CLIENT_AUTHORIZATION},
             json={
                 "IdTipoDocumento": 1,
@@ -118,6 +122,7 @@ class Allende:
 
         response = requests.get(
             f"{API_URL}Usuario/GetInfoSeguridadCurrentUser/",
+            timeout=ALLENDE_TIMEOUT_SECONDS,
             headers={"authorization": self.auth_header},
         )
         response.raise_for_status()
@@ -151,6 +156,7 @@ class Allende:
         """
         response = requests.post(
             "https://miportal.sanatorioallende.com/backend/api/TurnosBuscadorGenerico/ObtenerEspecialidadServicioProfesionalPorCriterio",
+            timeout=ALLENDE_TIMEOUT_SECONDS,
             headers={"authorization": self.auth_header},
             json={
                 "Criterio": pattern,
@@ -168,6 +174,7 @@ class Allende:
 
         response = requests.get(
             f"https://miportal.sanatorioallende.com/backend/api/Paciente/ObtenerPorId/{self.user_id}",
+            timeout=ALLENDE_TIMEOUT_SECONDS,
             headers={"authorization": self.auth_header},
         )
         data = response.json()
@@ -180,7 +187,10 @@ class Allende:
         url = "https://miportal.sanatorioallende.com/backend/api/turnos/Asignar"
 
         response = requests.post(
-            url, headers={"authorization": self.auth_header}, json=appointment_data
+            url,
+            timeout=ALLENDE_TIMEOUT_SECONDS,
+            headers={"authorization": self.auth_header},
+            json=appointment_data,
         )
 
         if response.status_code == HTTP_UNAUTHORIZED:
@@ -212,7 +222,10 @@ class Allende:
             "IdMotivoDeAnulacionTurno": 1,
         }
         response = requests.post(
-            url, headers={"authorization": self.auth_header}, json=data
+            url,
+            timeout=ALLENDE_TIMEOUT_SECONDS,
+            headers={"authorization": self.auth_header},
+            json=data,
         )
 
         if response.status_code == HTTP_UNAUTHORIZED:
@@ -232,6 +245,7 @@ class Allende:
     def is_authorized(cls, auth_header: str) -> bool:
         response = requests.get(
             "https://miportal.sanatorioallende.com/backend/api/GestionDeEspera/Totem/ObtenerOpcionesDelTotemPortal",
+            timeout=ALLENDE_TIMEOUT_SECONDS,
             headers={"authorization": auth_header},
         )
         return response.status_code == HTTP_OK
@@ -240,6 +254,7 @@ class Allende:
         """Searches the best date for an appointment with the given doctor"""
         response = requests.post(
             "https://miportal.sanatorioallende.com/backend/api/DisponibilidadDeTurnos/ObtenerPrimerTurnoAsignableParaPortalWebConParticular",
+            timeout=ALLENDE_TIMEOUT_SECONDS,
             headers={"authorization": self.auth_header},
             json=doctor_data,
         )
@@ -263,6 +278,7 @@ class Allende:
         """
         response = requests.post(
             f"{API_URL}DisponibilidadDeTurnos/ObtenerPrimerTurnoAsignableDeCadaRecursoDelServicioParaPortalWebConParticular",
+            timeout=ALLENDE_TIMEOUT_SECONDS,
             headers={"authorization": self.auth_header},
             json=search_criteria,
         )
@@ -328,7 +344,7 @@ class Allende:
         return appointments
 
     def get_available_appointment_types(
-        self, id_especialidad: str, id_servicio: str, id_sucursal: str
+        self, id_especialidad: int, id_servicio: int, id_sucursal: int
     ) -> List[dict]:
         """
         Response format:
@@ -353,6 +369,7 @@ class Allende:
         """
         response = requests.get(
             f"https://miportal.sanatorioallende.com/backend/api/PrestacionMedica/ObtenerPorRecursoEspecialidadServicioSucursalParaPortalWeb/0/0/{id_especialidad}/{id_servicio}/{id_sucursal}",
+            timeout=ALLENDE_TIMEOUT_SECONDS,
             headers={"authorization": self.auth_header},
         )
 

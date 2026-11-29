@@ -28,7 +28,7 @@ class PatientAllende:
         return self._request(lambda allende: allende.get_doctors(pattern=pattern))
 
     def get_available_appointment_types(
-        self, id_especialidad: str, id_servicio: str, id_sucursal: str
+        self, id_especialidad: int, id_servicio: int, id_sucursal: int
     ) -> List[dict]:
         return self._request(
             lambda allende: allende.get_available_appointment_types(

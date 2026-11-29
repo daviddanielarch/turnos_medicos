@@ -17,7 +17,15 @@ from pathlib import Path
 import sentry_sdk
 
 from liftoff.credentials_keys import credentials_keys_from
+from liftoff.deployment import (
+    admin_enabled_from,
+    allowed_hosts_from,
+    cors_allowed_origins_from,
+    hsts_seconds_from,
+    is_production,
+)
 from liftoff.secret_key import secret_key_from
+from liftoff.sentry import sentry_options_from
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -36,7 +44,8 @@ PATIENT_CREDENTIALS_KEYS: list[str] = credentials_keys_from(os.environ)
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = False
 
-ALLOWED_HOSTS = ["*"]
+# Extra hosts, like a custom domain, come from DJANGO_ALLOWED_HOSTS
+ALLOWED_HOSTS = allowed_hosts_from(os.environ)
 
 # Application definition
 
@@ -151,19 +160,26 @@ STATICFILES_DIRS = [os.path.join(BASE_DIR, "static")]
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-CSRF_TRUSTED_ORIGINS = ["https://turnos-medicos.up.railway.app/*"]
+# Railway's proxy ends HTTPS and tells the app in X-Forwarded-Proto. Trusting it
+# makes Django see production requests as secure, so the admin's CSRF check
+# matches the browser's https:// Origin without CSRF_TRUSTED_ORIGINS.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# Cookies only over HTTPS in production; local runs and tests use plain HTTP
+SESSION_COOKIE_SECURE = is_production(os.environ)
+CSRF_COOKIE_SECURE = is_production(os.environ)
+# Raise DJANGO_HSTS_SECONDS once HTTPS has been fine for a while. No preload:
+# it can't be undone quickly. SECURE_SSL_REDIRECT stays off because Railway's
+# healthcheck calls the app over plain HTTP and must not get a redirect.
+SECURE_HSTS_SECONDS = hsts_seconds_from(os.environ)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 
-# CORS settings
-CORS_ALLOW_ALL_ORIGINS = (
-    os.environ.get("CORS_ALLOW_ALL_ORIGINS", "True").lower() == "true"
-)  # Only for development
-CORS_ALLOW_CREDENTIALS = True
-CORS_ALLOWED_ORIGINS = os.environ.get(
-    "CORS_ALLOWED_ORIGINS",
-    "http://localhost:3000,http://localhost:8081,http://localhost:19006,exp://localhost:19000",
-).split(",")
+# Only the web app may call the API from a browser. Its Bearer token travels in
+# a header, so browsers are not allowed to attach cookies (no
+# CORS_ALLOW_CREDENTIALS). Extra origins come from CORS_ALLOWED_ORIGINS.
+CORS_ALLOWED_ORIGINS = cors_allowed_origins_from(os.environ)
 
-# Admin site configuration
+# Admin site configuration. Off in production unless DJANGO_ADMIN_ENABLED=true
+ADMIN_ENABLED = admin_enabled_from(os.environ)
 ADMIN_SITE_HEADER = "Turnos"
 ADMIN_SITE_TITLE = "Turnos"
 ADMIN_INDEX_TITLE = "Welcome to Turnos Admin"
@@ -176,6 +192,15 @@ AUTH0_AUDIENCE = os.environ.get(
 )
 AUTH0_ISSUER = os.environ.get("AUTH0_ISSUER", "https://daviddanielarch.auth0.com/")
 AUTH0_CLIENT_ID = os.environ.get("AUTH0_CLIENT_ID")
+# Auth0 applications whose tokens the API accepts (the token's azp claim),
+# comma separated. Defaults to the frontend's Single Page Application.
+AUTH0_ALLOWED_CLIENT_IDS = [
+    client_id.strip()
+    for client_id in os.environ.get(
+        "AUTH0_ALLOWED_CLIENT_IDS", "8IYHXBrV3fqEEfFsupCZNfXc8ikTS8CB"
+    ).split(",")
+    if client_id.strip()
+]
 
 AUTH0_MANAGEMENT_CLIENT_ID = os.environ.get("AUTH0_MANAGEMENT_CLIENT_ID")
 AUTH0_MANAGEMENT_CLIENT_SECRET = os.environ.get("AUTH0_MANAGEMENT_CLIENT_SECRET")
@@ -190,13 +215,8 @@ except ModuleNotFoundError:
     pass
 
 
-sentry_sdk.init(
-    dsn=SENTRY_DSN,
-    send_default_pii=True,
-    traces_sample_rate=1.0,
-    profile_session_sample_rate=1.0,
-    profile_lifecycle="trace",
-)
+# No personal data, request bodies or tokens reach Sentry
+sentry_sdk.init(dsn=SENTRY_DSN, **sentry_options_from(os.environ))
 
 # Where the backend is reachable from outside, for links sent in notifications
 BACKEND_PUBLIC_URL = os.environ.get(
