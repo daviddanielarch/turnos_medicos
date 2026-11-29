@@ -1,5 +1,6 @@
+import functools
 import json
-from typing import Optional
+from typing import Any, Callable, Optional
 
 import requests
 from django.conf import settings
@@ -15,7 +16,12 @@ from django.views.decorators.csrf import csrf_exempt
 
 from sanatorio_allende.allende_api import Allende, UnauthorizedException
 from sanatorio_allende.services import booking
-from sanatorio_allende.services.web_push import PushMessage, send_web_push
+from sanatorio_allende.services.credential_checks import take_credential_check
+from sanatorio_allende.services.web_push import (
+    PushMessage,
+    is_push_service,
+    send_web_push,
+)
 from sanatorio_allende.services.patient_allende import PatientAllende
 
 from .models import (
@@ -25,6 +31,55 @@ from .models import (
     PushSubscription,
     SelectedPatient,
 )
+
+# What a Django IntegerField holds, so a parsed id can be looked up and saved
+INTEGER_FIELD_RANGE = range(-(2**31), 2**31)
+
+
+class InvalidInput(ValueError):
+    """A request value a view cannot use; answered with 400 and this message"""
+
+
+def parse_id(value: object, name: str) -> int:
+    """An id from a query string or JSON body, as the database and Allende take it"""
+    try:
+        if isinstance(value, bool) or not isinstance(value, (int, str)):
+            raise ValueError
+        number = int(value)
+        if number not in INTEGER_FIELD_RANGE:
+            raise ValueError
+        return number
+    except ValueError:
+        raise InvalidInput(f"{name} must be an integer") from None
+
+
+def parse_bool(value: object, name: str) -> bool:
+    if not isinstance(value, bool):
+        raise InvalidInput(f"{name} must be true or false")
+    return value
+
+
+def parse_timeframe(value: object) -> str:
+    if value not in FindAppointment.DESIRED_TIMEFRAMES:
+        raise InvalidInput(
+            f"desired_timeframe must be one of {', '.join(FindAppointment.DESIRED_TIMEFRAMES)}"
+        )
+    return str(value)
+
+
+def invalid_input_is_400(
+    view: Callable[..., HttpResponse],
+) -> Callable[..., HttpResponse]:
+    """Answers the InvalidInput a view raises with a 400 JSON error"""
+
+    @functools.wraps(view)
+    def wrapper(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        try:
+            return view(request, *args, **kwargs)
+        except InvalidInput as e:
+            return JsonResponse({"success": False, "error": str(e)}, status=400)
+
+    return wrapper
 
 
 class LoginView(View):
@@ -58,13 +113,14 @@ class AuthCallbackView(View):
 
 
 @method_decorator(csrf_exempt, name="dispatch")
+@method_decorator(invalid_input_is_400, name="dispatch")
 class DoctorListView(LoginRequiredMixin, View):
     """Class-based view for listing doctors"""
 
     def get(self, request: HttpRequest) -> JsonResponse:
         """Get all doctors with their specialties and locations"""
         pattern = request.GET.get("pattern", "")
-        patient_id = request.GET.get("patient_id")
+        patient_id = parse_id(request.GET.get("patient_id"), "patient_id")
         # Optimized: Use select_related to fetch user in one query
         patient = get_object_or_404(
             PacienteAllende.objects.select_related("user").only(
@@ -102,12 +158,13 @@ class DoctorListView(LoginRequiredMixin, View):
 
 
 @method_decorator(csrf_exempt, name="dispatch")
+@method_decorator(invalid_input_is_400, name="dispatch")
 class AppointmentTypeListView(LoginRequiredMixin, View):
     """Class-based view for listing appointment types for a specific doctor"""
 
     def get(self, request: HttpRequest) -> JsonResponse:
         """Get appointment types for a specific doctor"""
-        patient_id = request.GET.get("patient_id")
+        patient_id = parse_id(request.GET.get("patient_id"), "patient_id")
         # Optimized: Use select_related to fetch user in one query
         patient = get_object_or_404(
             PacienteAllende.objects.select_related("user").only(
@@ -136,9 +193,9 @@ class AppointmentTypeListView(LoginRequiredMixin, View):
                 },
                 status=400,
             )
-        id_especialidad = request.GET["id_especialidad"]
-        id_servicio = request.GET["id_servicio"]
-        id_sucursal = request.GET["id_sucursal"]
+        id_especialidad = parse_id(request.GET["id_especialidad"], "id_especialidad")
+        id_servicio = parse_id(request.GET["id_servicio"], "id_servicio")
+        id_sucursal = parse_id(request.GET["id_sucursal"], "id_sucursal")
 
         try:
             appointment_types = PatientAllende(patient).get_available_appointment_types(
@@ -168,13 +225,14 @@ class AppointmentTypeListView(LoginRequiredMixin, View):
 
 
 @method_decorator(csrf_exempt, name="dispatch")
+@method_decorator(invalid_input_is_400, name="dispatch")
 class FindAppointmentView(LoginRequiredMixin, View):
     """Class-based view for FindAppointment CRUD operations"""
 
     def get(self, request: HttpRequest) -> JsonResponse:
         """Get all FindAppointment objects with optional time filtering"""
         # Get optional seconds parameter for filtering recent appointments
-        patient_id = request.GET.get("patient_id")
+        patient_id = parse_id(request.GET.get("patient_id"), "patient_id")
         # Optimized: Use select_related to fetch user in one query
         patient = get_object_or_404(
             PacienteAllende.objects.select_related("user").only("id", "user__id"),
@@ -273,7 +331,16 @@ class FindAppointmentView(LoginRequiredMixin, View):
                 status=400,
             )
 
-        patient_id = data.get("patient_id")
+        id_servicio = parse_id(id_servicio, "id_servicio")
+        id_sucursal = parse_id(id_sucursal, "id_sucursal")
+        id_especialidad = parse_id(id_especialidad, "id_especialidad")
+        id_prestacion = parse_id(id_prestacion, "id_prestacion")
+        id_tipo_prestacion = parse_id(id_tipo_prestacion, "id_tipo_prestacion")
+        if id_recurso:
+            id_recurso = parse_id(id_recurso, "id_recurso")
+            id_tipo_recurso = parse_id(id_tipo_recurso, "id_tipo_recurso")
+
+        patient_id = parse_id(data.get("patient_id"), "patient_id")
         # Optimized: Use select_related to fetch user in one query
         patient = get_object_or_404(
             PacienteAllende.objects.select_related("user").only("id", "user__id"),
@@ -284,8 +351,8 @@ class FindAppointmentView(LoginRequiredMixin, View):
         servicio = data.get("servicio")
         sucursal = data.get("sucursal")
         especialidad = data.get("especialidad")
-        desired_timeframe = data.get(
-            "desired_timeframe", FindAppointment.DEFAULT_DESIRED_TIMEFRAME
+        desired_timeframe = parse_timeframe(
+            data.get("desired_timeframe", FindAppointment.DEFAULT_DESIRED_TIMEFRAME)
         )
 
         if patient.user != request.user:
@@ -346,10 +413,7 @@ class FindAppointmentView(LoginRequiredMixin, View):
                 status=400,
             )
         appointment_id = data.get("appointment_id")
-        try:
-            changes = find_appointment_changes(data)
-        except ValueError as e:
-            return JsonResponse({"success": False, "error": str(e)}, status=400)
+        changes = find_appointment_changes(data)
 
         if appointment_id is None or not changes:
             return JsonResponse(
@@ -365,7 +429,7 @@ class FindAppointmentView(LoginRequiredMixin, View):
             FindAppointment.objects.select_related("patient__user").only(
                 "id", "id_prestacion", "patient__id", "patient__user__id"
             ),
-            id=appointment_id,
+            id=parse_id(appointment_id, "appointment_id"),
         )
 
         if appointment.patient.user != request.user:
@@ -414,7 +478,7 @@ class FindAppointmentView(LoginRequiredMixin, View):
 
         appointment = get_object_or_404(
             FindAppointment.objects.only("id"),
-            id=appointment_id,
+            id=parse_id(appointment_id, "appointment_id"),
             patient__user=request.user,
         )
         # A booked appointment is real at Allende, and the app shows it and
@@ -443,35 +507,35 @@ def find_appointment_changes(data: dict) -> dict:
     The FindAppointment fields a PATCH body changes. The appointment type is
     three fields that only make sense together.
     """
-    changes = {}
+    changes: dict = {}
     if data.get("active") is not None:
-        changes["active"] = data["active"]
+        changes["active"] = parse_bool(data["active"], "active")
 
     timeframe = data.get("desired_timeframe")
     if timeframe is not None:
-        if timeframe not in FindAppointment.DESIRED_TIMEFRAMES:
-            raise ValueError(
-                f"desired_timeframe must be one of {', '.join(FindAppointment.DESIRED_TIMEFRAMES)}"
-            )
-        changes["desired_timeframe"] = timeframe
+        changes["desired_timeframe"] = parse_timeframe(timeframe)
 
     appointment_type = {
         field: data[field] for field in APPOINTMENT_TYPE_FIELDS if data.get(field)
     }
     if appointment_type and len(appointment_type) != len(APPOINTMENT_TYPE_FIELDS):
-        raise ValueError(f"{', '.join(APPOINTMENT_TYPE_FIELDS)} go together")
+        raise InvalidInput(f"{', '.join(APPOINTMENT_TYPE_FIELDS)} go together")
+    for field in ("id_prestacion", "id_tipo_prestacion"):
+        if field in appointment_type:
+            appointment_type[field] = parse_id(appointment_type[field], field)
     changes.update(appointment_type)
 
     return changes
 
 
 @method_decorator(csrf_exempt, name="dispatch")
+@method_decorator(invalid_input_is_400, name="dispatch")
 class BestAppointmentListView(LoginRequiredMixin, View):
     """Class-based view for listing BestAppointmentFound objects"""
 
     def get(self, request: HttpRequest) -> JsonResponse:
         """Get all BestAppointmentFound objects (excluding not_interested ones)"""
-        patient_id = request.GET.get("patient_id")
+        patient_id = parse_id(request.GET.get("patient_id"), "patient_id")
         patient = get_object_or_404(
             PacienteAllende.objects.select_related("user").only("id", "user__id"),
             id=patient_id,
@@ -543,7 +607,7 @@ class BestAppointmentListView(LoginRequiredMixin, View):
                 status=400,
             )
         appointment_id = data.get("appointment_id")
-        not_interested = data.get("not_interested", True)
+        not_interested = parse_bool(data.get("not_interested", True), "not_interested")
 
         if appointment_id is None:
             return JsonResponse(
@@ -558,7 +622,7 @@ class BestAppointmentListView(LoginRequiredMixin, View):
             best_appointment = (
                 BestAppointmentFound.objects.select_related("patient__user")
                 .only("id", "patient__user__id")
-                .get(id=appointment_id)
+                .get(id=parse_id(appointment_id, "appointment_id"))
             )
             if best_appointment.patient.user != request.user:
                 return JsonResponse(
@@ -588,7 +652,17 @@ class BestAppointmentListView(LoginRequiredMixin, View):
             )
 
 
+MAX_PATIENTS_PER_USER = 10
+
+
+def too_many_credential_checks() -> JsonResponse:
+    return JsonResponse(
+        {"success": False, "error": "Too many credential checks"}, status=429
+    )
+
+
 @method_decorator(csrf_exempt, name="dispatch")
+@method_decorator(invalid_input_is_400, name="dispatch")
 class PatientListView(LoginRequiredMixin, View):
     """Class-based view for listing patients"""
 
@@ -646,6 +720,16 @@ class PatientListView(LoginRequiredMixin, View):
                 status=400,
             )
 
+        if (
+            PacienteAllende.objects.filter(user=request.user).count()
+            >= MAX_PATIENTS_PER_USER
+        ):
+            return JsonResponse(
+                {"success": False, "error": "Patient limit reached"}, status=400
+            )
+        if not take_credential_check(request.user.id):
+            return too_many_credential_checks()
+
         if not Allende.validate_credentials(dni=docid, password=password):
             return JsonResponse(
                 {
@@ -693,7 +777,7 @@ class PatientListView(LoginRequiredMixin, View):
             return JsonResponse({"success": False, "error": "Invalid JSON"}, status=400)
 
         patient = PacienteAllende.objects.filter(
-            id=data.get("patient_id"), user=request.user
+            id=parse_id(data.get("patient_id"), "patient_id"), user=request.user
         ).first()
         if patient is None:
             return JsonResponse(
@@ -718,6 +802,8 @@ class PatientListView(LoginRequiredMixin, View):
                     },
                     status=400,
                 )
+            if not take_credential_check(request.user.id):
+                return too_many_credential_checks()
             if not Allende.validate_credentials(dni=docid, password=password):
                 return JsonResponse(
                     {"success": False, "error": "Invalid credentials"}, status=400
@@ -756,7 +842,9 @@ class PatientListView(LoginRequiredMixin, View):
         try:
             # Optimized: Use only() to fetch specific fields
             patient = (
-                PacienteAllende.objects.filter(id=patient_id, user=request.user)
+                PacienteAllende.objects.filter(
+                    id=parse_id(patient_id, "patient_id"), user=request.user
+                )
                 .only("id")
                 .get()
             )
@@ -783,6 +871,7 @@ def selected_patient_id(user: User) -> Optional[int]:
 
 
 @method_decorator(csrf_exempt, name="dispatch")
+@method_decorator(invalid_input_is_400, name="dispatch")
 class SelectedPatientView(LoginRequiredMixin, View):
     """Remembers which of the user's patients the app works on"""
 
@@ -803,7 +892,7 @@ class SelectedPatientView(LoginRequiredMixin, View):
             return JsonResponse({"success": True, "selected_patient_id": None})
 
         patient = PacienteAllende.objects.filter(
-            id=patient_id, user=request.user
+            id=parse_id(patient_id, "patient_id"), user=request.user
         ).first()
         if patient is None:
             return JsonResponse(
@@ -817,6 +906,7 @@ class SelectedPatientView(LoginRequiredMixin, View):
 
 
 @method_decorator(csrf_exempt, name="dispatch")
+@method_decorator(invalid_input_is_400, name="dispatch")
 class AppointmentView(LoginRequiredMixin, View):
     """Class-based view for confirming appointments"""
 
@@ -834,7 +924,7 @@ class AppointmentView(LoginRequiredMixin, View):
             BestAppointmentFound.objects.select_related(
                 "patient__user", "appointment_wanted"
             ),
-            id=data.get("appointment_id"),
+            id=parse_id(data.get("appointment_id"), "appointment_id"),
         )
         if appointment.patient.user != request.user:
             return JsonResponse(
@@ -871,7 +961,7 @@ class AppointmentView(LoginRequiredMixin, View):
                 "patient__token",
                 "patient__user_id",
             ),
-            id=appointment_id,
+            id=parse_id(appointment_id, "appointment_id"),
         )
         # Cancelling uses the patient's own Allende session, so only their user may
         if appointment.patient.user_id != request.user.id:
@@ -934,12 +1024,18 @@ class AppointmentView(LoginRequiredMixin, View):
             )
 
 
+# Shown by the service worker when a notification's link no longer books
+BOOKING_LINK_GONE = (
+    "Este link ya no sirve para reservar. Abrí la app para ver el turno."
+)
+
 # How each booking failure reaches the app
 BOOKING_ERRORS = {
     booking.BookingFailure.ALREADY_CONFIRMED: (
         "Appointment is already confirmed",
         400,
     ),
+    booking.BookingFailure.LINK_EXPIRED: (BOOKING_LINK_GONE, 410),
     booking.BookingFailure.REJECTED: ("No se pudo obtener el ID del turno", 400),
     booking.BookingFailure.UNAUTHORIZED: (
         "Unauthorized - please re-authenticate",
@@ -969,14 +1065,18 @@ class BookFromNotificationView(View):
     http_method_names = ["post"]
 
     def post(self, request: HttpRequest, token: str) -> JsonResponse:
-        appointment = get_object_or_404(
-            BestAppointmentFound.objects.select_related(
-                "patient", "appointment_wanted"
-            ),
-            booking_token=token,
+        appointment = (
+            BestAppointmentFound.objects.select_related("patient", "appointment_wanted")
+            .filter(booking_token=token)
+            .first()
         )
+        if appointment is None:
+            # Never made, or dropped once the appointment was booked
+            return JsonResponse(
+                {"success": False, "error": BOOKING_LINK_GONE}, status=404
+            )
 
-        return booking_response(booking.book(appointment))
+        return booking_response(booking.book_from_link(appointment))
 
 
 class PushConfigView(LoginRequiredMixin, View):
@@ -986,6 +1086,10 @@ class PushConfigView(LoginRequiredMixin, View):
         return JsonResponse(
             {"success": True, "public_key": settings.VAPID_PUBLIC_KEY or None}
         )
+
+
+# Each one is a call on every notifier run, so one user cannot add unlimited
+MAX_PUSH_SUBSCRIPTIONS_PER_USER = 10
 
 
 @method_decorator(csrf_exempt, name="dispatch")
@@ -1010,6 +1114,11 @@ class PushSubscriptionView(LoginRequiredMixin, View):
                 },
                 status=400,
             )
+        if not isinstance(endpoint, str) or not is_push_service(endpoint):
+            return JsonResponse(
+                {"success": False, "error": "endpoint is not a push service"},
+                status=400,
+            )
 
         # The same browser logged in as someone else now notifies them instead
         PushSubscription.objects.update_or_create(
@@ -1020,6 +1129,14 @@ class PushSubscriptionView(LoginRequiredMixin, View):
                 "auth": keys["auth"],
             },
         )
+        # Browsers reinstalled or wiped never unsubscribe, so the oldest makes
+        # room instead of locking the user out
+        oldest = PushSubscription.objects.filter(user=request.user).order_by(
+            "-created_at", "-id"
+        )[MAX_PUSH_SUBSCRIPTIONS_PER_USER:]
+        PushSubscription.objects.filter(
+            id__in=list(oldest.values_list("id", flat=True))
+        ).delete()
         return JsonResponse({"success": True, "message": "Notifications turned on"})
 
     def delete(self, request: HttpRequest) -> JsonResponse:

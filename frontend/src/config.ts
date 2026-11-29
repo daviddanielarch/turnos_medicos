@@ -5,7 +5,8 @@ export const AUTH0_CONFIG = {
     domain: "daviddanielarch.auth0.com",
     // Auth0 "Single Page Application" client
     clientId: import.meta.env.VITE_AUTH0_CLIENT_ID || "8IYHXBrV3fqEEfFsupCZNfXc8ikTS8CB",
-    audience: "https://daviddanielarch.auth0.com/api/v2/",
+    // The API the access token is for; must match the backend's AUTH0_AUDIENCE
+    audience: import.meta.env.VITE_AUTH0_AUDIENCE || "https://daviddanielarch.auth0.com/api/v2/",
     scope: "openid profile email",
 } as const;
 

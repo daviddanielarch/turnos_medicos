@@ -25,6 +25,7 @@ from conftest import (
     TEST_TIPO_TURNO_ID,
     FakeAllende,
 )
+from django.conf import settings
 from django.test import Client, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -497,13 +498,9 @@ class TestFindAppointmentView:
         }
         response = client.post(url, json.dumps(data), content_type="application/json")
 
-        # The view should still accept the request since validation is handled at model level
-        assert response.status_code == 200
-        data = json.loads(response.content)
-        assert data["success"] is True
-
-        created_appointment = FindAppointment.objects.get(id=data["appointment_id"])
-        assert created_appointment.desired_timeframe == "invalid_timeframe"
+        assert response.status_code == 400
+        assert "desired_timeframe must be one of" in response.json()["error"]
+        assert not FindAppointment.objects.exists()
 
     @pytest.mark.django_db
     def test_patch_update_appointment_for_other_user(
@@ -2008,8 +2005,17 @@ class TestBookFromNotification:
     @pytest.fixture
     def notified_appointment(self, best_appointment_found: Any, patient: Any) -> Any:
         best_appointment_found.booking_token = "secret-booking-token"
-        best_appointment_found.save(update_fields=["booking_token"])
+        best_appointment_found.booking_token_created_at = timezone.now()
+        best_appointment_found.save(
+            update_fields=["booking_token", "booking_token_created_at"]
+        )
         return best_appointment_found
+
+    @staticmethod
+    def assert_link_refused(response: Any) -> None:
+        """Refused with a reason the service worker can show in a notification"""
+        assert response.status_code in (404, 410)
+        assert response.json()["error"]
 
     @pytest.mark.django_db
     def test_books_the_appointment(self, notified_appointment: Any) -> None:
@@ -2037,8 +2043,112 @@ class TestBookFromNotification:
         with patch("requests.post") as mock_post:
             response = self.book("guessed-token")
 
-        assert response.status_code == 404
+        self.assert_link_refused(response)
         mock_post.assert_not_called()
+
+    @pytest.mark.django_db
+    def test_link_books_only_once(
+        self, notified_appointment: Any, fake_allende: FakeAllende
+    ) -> None:
+        assert self.book("secret-booking-token").status_code == 200
+
+        self.assert_link_refused(self.book("secret-booking-token"))
+        assert fake_allende.bookings == 1
+
+    @pytest.mark.django_db
+    def test_link_does_not_book_after_booking_from_the_app(
+        self, client: Any, notified_appointment: Any, fake_allende: FakeAllende
+    ) -> None:
+        client.post(
+            reverse("sanatorio_allende:api_appointment"),
+            json.dumps({"appointment_id": notified_appointment.id}),
+            content_type="application/json",
+        )
+
+        self.assert_link_refused(self.book("secret-booking-token"))
+        assert fake_allende.bookings == 1
+
+    @pytest.mark.django_db
+    def test_link_does_not_book_again_after_cancelling(
+        self, client: Any, notified_appointment: Any, fake_allende: FakeAllende
+    ) -> None:
+        self.book("secret-booking-token")
+        cancel = client.delete(
+            reverse("sanatorio_allende:api_appointment"),
+            json.dumps({"appointment_id": notified_appointment.id}),
+            content_type="application/json",
+        )
+        assert cancel.status_code == 200
+
+        self.assert_link_refused(self.book("secret-booking-token"))
+        assert fake_allende.bookings == 1
+
+    @pytest.mark.django_db
+    def test_link_does_not_book_a_past_appointment(
+        self, notified_appointment: Any, fake_allende: FakeAllende
+    ) -> None:
+        notified_appointment.datetime = timezone.now() - timedelta(hours=1)
+        notified_appointment.save(update_fields=["datetime"])
+
+        self.assert_link_refused(self.book("secret-booking-token"))
+        assert fake_allende.bookings == 0
+
+    @pytest.mark.django_db
+    def test_link_does_not_book_a_dismissed_appointment(
+        self, notified_appointment: Any, fake_allende: FakeAllende
+    ) -> None:
+        notified_appointment.not_interested = True
+        notified_appointment.save(update_fields=["not_interested"])
+
+        self.assert_link_refused(self.book("secret-booking-token"))
+        assert fake_allende.bookings == 0
+
+    @pytest.mark.django_db
+    def test_link_does_not_book_an_already_booked_appointment(
+        self, notified_appointment: Any, fake_allende: FakeAllende
+    ) -> None:
+        notified_appointment.confirmed = True
+        notified_appointment.save(update_fields=["confirmed"])
+
+        response = self.book("secret-booking-token")
+
+        assert response.status_code == 400
+        assert fake_allende.bookings == 0
+
+    @pytest.mark.django_db
+    def test_old_link_expires(
+        self, notified_appointment: Any, fake_allende: FakeAllende
+    ) -> None:
+        notified_appointment.booking_token_created_at = (
+            timezone.now() - settings.BOOKING_LINK_TTL - timedelta(minutes=1)
+        )
+        notified_appointment.save(update_fields=["booking_token_created_at"])
+
+        self.assert_link_refused(self.book("secret-booking-token"))
+        assert fake_allende.bookings == 0
+
+    @pytest.mark.django_db
+    def test_link_made_before_links_expired_does_not_book(
+        self, notified_appointment: Any, fake_allende: FakeAllende
+    ) -> None:
+        """Tokens from before the lifetime existed have no age, so are not trusted"""
+        notified_appointment.booking_token_created_at = None
+        notified_appointment.save(update_fields=["booking_token_created_at"])
+
+        self.assert_link_refused(self.book("secret-booking-token"))
+        assert fake_allende.bookings == 0
+
+    @pytest.mark.django_db
+    def test_link_just_inside_its_lifetime_still_books(
+        self, notified_appointment: Any, fake_allende: FakeAllende
+    ) -> None:
+        notified_appointment.booking_token_created_at = (
+            timezone.now() - settings.BOOKING_LINK_TTL + timedelta(minutes=1)
+        )
+        notified_appointment.save(update_fields=["booking_token_created_at"])
+
+        assert self.book("secret-booking-token").status_code == 200
+        assert fake_allende.bookings == 1
 
     @pytest.mark.django_db
     def test_only_post_books(self, notified_appointment: Any) -> None:
@@ -2128,6 +2238,79 @@ class TestPushSubscriptions:
         assert not PushSubscription.objects.exists()
 
     @pytest.mark.django_db
+    @pytest.mark.parametrize(
+        "endpoint",
+        [
+            "https://fcm.googleapis.com/fcm/send/abc",
+            "https://updates.push.services.mozilla.com/wpush/v2/abc",
+            "https://wns2-by3p.notify.windows.com/w/?token=abc",
+            "https://web.push.apple.com/abc",
+        ],
+    )
+    def test_subscribe_accepts_the_browsers_push_services(
+        self, client: Any, endpoint: str
+    ) -> None:
+        subscription = {**self.SUBSCRIPTION, "endpoint": endpoint}
+
+        response = self.send(client, "post", subscription)
+
+        assert response.status_code == 200
+        assert PushSubscription.objects.get().endpoint == endpoint
+
+    @pytest.mark.django_db
+    @pytest.mark.parametrize(
+        "endpoint",
+        [
+            # The server would call into its own private network
+            "http://backend.railway.internal:8080/admin/",
+            "https://backend.railway.internal/",
+            # Only push services take notifications
+            "https://attacker.example/blackhole",
+            "http://fcm.googleapis.com/fcm/send/abc",
+            "https://fcm.googleapis.com:8443/fcm/send/abc",
+            "https://fcm.googleapis.com.attacker.example/x",
+            "https://fcm.googleapis.com@attacker.example/x",
+            "https://evilpush.apple.com/x",
+            "not a url",
+            12345,
+        ],
+    )
+    def test_subscribe_rejects_endpoints_that_are_not_a_push_service(
+        self, client: Any, endpoint: Any
+    ) -> None:
+        subscription = {**self.SUBSCRIPTION, "endpoint": endpoint}
+
+        response = self.send(client, "post", subscription)
+
+        assert response.status_code == 400
+        assert not PushSubscription.objects.exists()
+
+    @pytest.mark.django_db
+    def test_a_new_browser_past_the_limit_replaces_the_oldest(
+        self, client: Any, evil_client: Any, user: Any, evil_user: Any
+    ) -> None:
+        """So no one can pile up endpoints for every notifier run to call"""
+        self.send(evil_client, "post", self.SUBSCRIPTION)
+        endpoints = [
+            f"https://fcm.googleapis.com/fcm/send/browser-{n}" for n in range(11)
+        ]
+
+        for endpoint in endpoints:
+            response = self.send(
+                client, "post", {**self.SUBSCRIPTION, "endpoint": endpoint}
+            )
+            assert response.status_code == 200
+
+        kept = set(
+            PushSubscription.objects.filter(user=user).values_list(
+                "endpoint", flat=True
+            )
+        )
+        assert kept == set(endpoints[1:])
+        # Someone else's browsers do not count
+        assert PushSubscription.objects.filter(user=evil_user).count() == 1
+
+    @pytest.mark.django_db
     def test_unsubscribe_only_removes_the_users_own(
         self, client: Any, evil_client: Any, user: Any
     ) -> None:
@@ -2167,3 +2350,274 @@ class TestPushSubscriptions:
             response = client.post(reverse("sanatorio_allende:api_push_test"))
 
         assert response.status_code == 502
+
+
+class TestCredentialCheckLimits:
+    """
+    Every patient added or edited is a login at Allende. Unlimited, the app
+    would let anyone guess Allende passwords, and Allende may then block the
+    server for everyone.
+    """
+
+    URL = "sanatorio_allende:api_patients"
+
+    def add_patient(self, client: Any, docid: str, password: str) -> Any:
+        return client.post(
+            reverse(self.URL),
+            json.dumps({"name": "Otro", "docid": docid, "password": password}),
+            content_type="application/json",
+        )
+
+    def edit_password(self, client: Any, patient: Any, password: str) -> Any:
+        return client.patch(
+            reverse(self.URL),
+            json.dumps({"patient_id": patient.id, "password": password}),
+            content_type="application/json",
+        )
+
+    @pytest.mark.django_db
+    def test_sixth_check_in_an_hour_is_refused_without_asking_allende(
+        self, client: Any, fake_allende: FakeAllende
+    ) -> None:
+        for attempt in range(5):
+            response = self.add_patient(client, "87654321", f"guess-{attempt}")
+            assert response.json()["error"] == "Invalid credentials"
+
+        response = self.add_patient(client, "87654321", TEST_PATIENT_PASSWORD)
+
+        assert response.status_code == 429
+        assert response.json()["error"] == "Too many credential checks"
+        assert fake_allende.login_count == 5
+        assert not PacienteAllende.objects.exists()
+
+    @pytest.mark.django_db
+    def test_editing_a_patient_counts_towards_the_same_limit(
+        self, client: Any, patient: Any, fake_allende: FakeAllende
+    ) -> None:
+        for attempt in range(3):
+            self.add_patient(client, "87654321", f"guess-{attempt}")
+        for attempt in range(2):
+            self.edit_password(client, patient, f"guess-{attempt}")
+
+        response = self.edit_password(client, patient, "another-guess")
+
+        assert response.status_code == 429
+        assert fake_allende.login_count == 5
+
+    @pytest.mark.django_db
+    def test_each_user_has_their_own_limit(
+        self, client: Any, evil_client: Any, fake_allende: FakeAllende
+    ) -> None:
+        for attempt in range(5):
+            self.add_patient(client, "87654321", f"guess-{attempt}")
+
+        response = self.add_patient(evil_client, "11111111", TEST_PATIENT_PASSWORD)
+
+        assert response.status_code == 200
+
+    @pytest.mark.django_db
+    def test_eleventh_patient_is_refused_without_asking_allende(
+        self, client: Any, user: Any, fake_allende: FakeAllende
+    ) -> None:
+        for number in range(10):
+            PacienteAllende.objects.create(
+                user=user, name=f"Paciente {number}", docid=f"{number}", password="x"
+            )
+
+        response = self.add_patient(client, "87654321", TEST_PATIENT_PASSWORD)
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "Patient limit reached"
+        assert fake_allende.login_count == 0
+        assert PacienteAllende.objects.filter(user=user).count() == 10
+
+
+class TestInvalidInput:
+    """
+    Malformed ids and values are refused with 400 where they come in, instead
+    of failing with a 500 deeper down or reaching an Allende URL.
+    """
+
+    NEW_SEARCH = {
+        "id_servicio": TEST_SERVICIO_ID,
+        "id_sucursal": TEST_SUCURSAL_ID,
+        "id_recurso": TEST_RECURSO_ID,
+        "id_especialidad": TEST_ESPECIALIDAD_ID,
+        "id_tipo_recurso": TEST_TIPO_RECURSO_ID,
+        "id_prestacion": TEST_PRESTACION_ID,
+        "id_tipo_prestacion": TEST_TIPO_PRESTACION_ID,
+        "nombre_tipo_prestacion": "CONSULTA",
+    }
+
+    def send(self, client: Any, method: str, url_name: str, data: dict) -> Any:
+        return getattr(client, method)(
+            reverse(f"sanatorio_allende:{url_name}"),
+            json.dumps(data),
+            content_type="application/json",
+        )
+
+    @pytest.mark.django_db
+    @pytest.mark.parametrize("param", ["id_especialidad", "id_servicio", "id_sucursal"])
+    def test_appointment_type_ids_must_be_numbers_and_never_reach_allende(
+        self, client: Any, patient: Any, fake_allende: FakeAllende, param: str
+    ) -> None:
+        query = {
+            "patient_id": patient.id,
+            "id_especialidad": str(TEST_ESPECIALIDAD_ID),
+            "id_servicio": str(TEST_SERVICIO_ID),
+            "id_sucursal": str(TEST_SUCURSAL_ID),
+            param: "1/../../Paciente/ObtenerPorId/1",
+        }
+        with patch(
+            "sanatorio_allende.allende_api.requests.get", side_effect=fake_allende.get
+        ) as allende_get:
+            response = client.get(
+                reverse("sanatorio_allende:api_appointment_types"), query
+            )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == f"{param} must be an integer"
+        allende_get.assert_not_called()
+
+    @pytest.mark.django_db
+    @pytest.mark.parametrize(
+        "url_name",
+        [
+            "api_doctors",
+            "api_appointment_types",
+            "api_find_appointments",
+            "api_best_appointments",
+        ],
+    )
+    def test_patient_id_query_must_be_a_number(
+        self, client: Any, patient: Any, url_name: str
+    ) -> None:
+        response = client.get(
+            reverse(f"sanatorio_allende:{url_name}"), {"patient_id": "abc"}
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "patient_id must be an integer"
+
+    @pytest.mark.django_db
+    @pytest.mark.parametrize(
+        "field",
+        [
+            "patient_id",
+            "id_servicio",
+            "id_sucursal",
+            "id_recurso",
+            "id_especialidad",
+            "id_tipo_recurso",
+            "id_prestacion",
+            "id_tipo_prestacion",
+        ],
+    )
+    def test_new_search_ids_must_be_numbers(
+        self, client: Any, patient: Any, field: str
+    ) -> None:
+        data = {**self.NEW_SEARCH, "patient_id": patient.id, field: "abc"}
+
+        response = self.send(client, "post", "api_find_appointments", data)
+
+        assert response.status_code == 400
+        assert response.json()["error"] == f"{field} must be an integer"
+        assert not FindAppointment.objects.exists()
+
+    @pytest.mark.django_db
+    def test_new_search_id_too_big_for_the_database_is_refused(
+        self, client: Any, patient: Any
+    ) -> None:
+        data = {**self.NEW_SEARCH, "patient_id": patient.id, "id_servicio": 2**31}
+
+        response = self.send(client, "post", "api_find_appointments", data)
+
+        assert response.status_code == 400
+        assert not FindAppointment.objects.exists()
+
+    @pytest.mark.django_db
+    @pytest.mark.parametrize(
+        "method,url_name",
+        [
+            ("patch", "api_find_appointments"),
+            ("delete", "api_find_appointments"),
+            ("patch", "api_best_appointments"),
+            ("post", "api_appointment"),
+            ("delete", "api_appointment"),
+        ],
+    )
+    def test_appointment_id_must_be_a_number(
+        self, client: Any, method: str, url_name: str
+    ) -> None:
+        response = self.send(
+            client, method, url_name, {"appointment_id": "abc", "active": True}
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "appointment_id must be an integer"
+
+    @pytest.mark.django_db
+    @pytest.mark.parametrize(
+        "method,url_name",
+        [
+            ("patch", "api_patients"),
+            ("delete", "api_patients"),
+            ("put", "api_selected_patient"),
+        ],
+    )
+    def test_patient_id_body_must_be_a_number(
+        self, client: Any, method: str, url_name: str
+    ) -> None:
+        response = self.send(client, method, url_name, {"patient_id": "abc"})
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "patient_id must be an integer"
+
+    @pytest.mark.django_db
+    def test_search_edit_appointment_type_ids_must_be_numbers(
+        self, client: Any, find_appointment: Any
+    ) -> None:
+        response = self.send(
+            client,
+            "patch",
+            "api_find_appointments",
+            {
+                "appointment_id": find_appointment.id,
+                "id_prestacion": "abc",
+                "id_tipo_prestacion": TEST_TIPO_PRESTACION_ID,
+                "nombre_tipo_prestacion": "CONSULTA",
+            },
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "id_prestacion must be an integer"
+        find_appointment.refresh_from_db()
+        assert find_appointment.id_prestacion == TEST_PRESTACION_ID
+
+    @pytest.mark.django_db
+    def test_search_edit_active_must_be_true_or_false(
+        self, client: Any, find_appointment: Any
+    ) -> None:
+        response = self.send(
+            client,
+            "patch",
+            "api_find_appointments",
+            {"appointment_id": find_appointment.id, "active": "maybe"},
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "active must be true or false"
+
+    @pytest.mark.django_db
+    def test_not_interested_must_be_true_or_false(
+        self, client: Any, best_appointment_found: Any
+    ) -> None:
+        response = self.send(
+            client,
+            "patch",
+            "api_best_appointments",
+            {"appointment_id": best_appointment_found.id, "not_interested": "maybe"},
+        )
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "not_interested must be true or false"

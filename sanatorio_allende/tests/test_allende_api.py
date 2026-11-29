@@ -241,3 +241,56 @@ class TestFindDoctorWithEarliestAppointment:
 
         with pytest.raises(UnauthorizedException):
             Allende("Bearer expired").find_doctor_with_earliest_appointment({})
+
+
+def logged_in_allende() -> Allende:
+    allende = Allende("Bearer token")
+    allende.user_id = "4242"
+    return allende
+
+
+@pytest.mark.parametrize(
+    "call_allende",
+    [
+        pytest.param(lambda: Allende.validate_credentials("1", "pw"), id="token"),
+        pytest.param(lambda: Allende().login("1", "pw"), id="login"),
+        pytest.param(lambda: Allende.is_authorized("Bearer token"), id="authorized"),
+        pytest.param(lambda: logged_in_allende().get_doctors("x"), id="doctors"),
+        pytest.param(lambda: logged_in_allende().get_user_data(), id="user-data"),
+        pytest.param(lambda: logged_in_allende().book_appointment({}), id="book"),
+        pytest.param(lambda: logged_in_allende().cancel_appointment(1), id="cancel"),
+        pytest.param(
+            lambda: logged_in_allende().search_best_date_appointment({}),
+            id="best-date",
+        ),
+        pytest.param(
+            lambda: logged_in_allende().find_doctor_with_earliest_appointment({}),
+            id="earliest-doctor",
+        ),
+        pytest.param(
+            lambda: logged_in_allende().get_available_appointment_types(1, 2, 3),
+            id="appointment-types",
+        ),
+    ],
+)
+def test_every_call_to_allende_gives_up_after_a_timeout(call_allende: Any) -> None:
+    """A hung Allende must not hang the web worker or the cron job"""
+    response = make_response(
+        200,
+        {
+            "Access_token": "abc",
+            "IdPaciente": 4242,
+            "CoberturaPorDefecto": {"IdMutual": 1, "IdPlanMutual": 2},
+            "PrimerosTurnosDeCadaRecurso": [],
+        },
+    )
+    with patch(
+        "sanatorio_allende.allende_api.requests.post", return_value=response
+    ) as post, patch(
+        "sanatorio_allende.allende_api.requests.get", return_value=response
+    ) as get:
+        call_allende()
+
+    calls = post.call_args_list + get.call_args_list
+    assert calls
+    assert [call.kwargs.get("timeout") for call in calls] == [15] * len(calls)

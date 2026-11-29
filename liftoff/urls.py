@@ -24,7 +24,10 @@ admin.site.site_header = getattr(settings, "ADMIN_SITE_HEADER", "Fer App")
 admin.site.site_title = getattr(settings, "ADMIN_SITE_TITLE", "Fer App")
 admin.site.index_title = getattr(settings, "ADMIN_INDEX_TITLE", "Welcome to Fer App")
 
+# Production serves the admin only while DJANGO_ADMIN_ENABLED=true
+admin_urls = [path("admin/", admin.site.urls)] if settings.ADMIN_ENABLED else []
+
 urlpatterns = [
-    path("admin/", admin.site.urls),
+    *admin_urls,
     path("", include("sanatorio_allende.urls")),
 ]

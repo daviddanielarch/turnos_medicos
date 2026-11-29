@@ -3,6 +3,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { showAlert } from "../alert";
 import apiService, { Patient, PatientChanges } from "../api";
 import { prettify } from "../format";
+import { patientErrorMessage } from "../patient-errors";
 import Modal from "./Modal";
 import Spinner from "./Spinner";
 
@@ -54,7 +55,7 @@ export default function EditPatientModal({ patient, onClose, onSaved }: Props) {
                     "No se pudo guardar",
                     response.error === "Invalid credentials"
                         ? "Allende rechazó el DNI o la contraseña."
-                        : response.error || "Error desconocido",
+                        : patientErrorMessage(response.error, "Error desconocido"),
                 );
             }
         } catch (error) {
