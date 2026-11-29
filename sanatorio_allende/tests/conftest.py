@@ -151,14 +151,6 @@ def best_appointment_found(
     )
 
 
-@pytest.fixture
-def patient_with_ntfy_topic(patient: PacienteAllende) -> PacienteAllende:
-    """The test patient, subscribed to an ntfy topic so notifications get sent"""
-    patient.ntfy_topic = "turnos-test"
-    patient.save(update_fields=["ntfy_topic"])
-    return patient
-
-
 class FakeAllende:
     """
     Stands in for the Allende HTTP API. It only accepts `valid_token`, and hands

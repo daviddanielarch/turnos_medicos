@@ -4,7 +4,7 @@ import { handleNotificationClick, handlePush, PushPayload } from "./push-handler
 const payload: PushPayload = {
     title: "¡Nuevo turno! - BITAR IVAN JOSE - 02/12/2026 08:45",
     body: "BITAR IVAN JOSE - Traumatología del HOMBRO (CONSULTA)",
-    url: "/best-appointments",
+    url: "/",
     booking_url: "https://backend.example/api/appointment/book/token/",
 };
 
@@ -46,7 +46,11 @@ describe("handleNotificationClick", () => {
         await handleNotificationClick(worker, "reservar", { url: payload.url, booking_url: payload.booking_url });
 
         expect(worker.fetch).toHaveBeenCalledWith(payload.booking_url, { method: "POST" });
-        expect(worker.showNotification.mock.calls[0][0]).toBe("Turno reservado");
+        const [title, options] = worker.showNotification.mock.calls[0];
+        expect(title).toBe("Turno reservado");
+        // Turnos, the home screen, lists it under Reservados
+        expect(options.body).toBe("Lo vas a ver en Turnos, en Reservados.");
+        expect(options.data.url).toBe("/");
         expect(worker.openWindow).not.toHaveBeenCalled();
     });
 
@@ -62,6 +66,7 @@ describe("handleNotificationClick", () => {
         const [title, options] = worker.showNotification.mock.calls[0];
         expect(title).toBe("No se pudo reservar el turno");
         expect(options.body).toContain("No se pudo obtener el ID del turno");
+        expect(options.data.url).toBe("/");
     });
 
     it("Reservar without a connection says so", async () => {
@@ -76,17 +81,17 @@ describe("handleNotificationClick", () => {
     it("tapping the alert itself opens the app where it points", async () => {
         const worker = fakeWorker();
 
-        await handleNotificationClick(worker, "", { url: "/best-appointments", booking_url: null });
+        await handleNotificationClick(worker, "", { url: "/", booking_url: null });
 
         expect(worker.fetch).not.toHaveBeenCalled();
-        expect(worker.openWindow).toHaveBeenCalledWith("/best-appointments");
+        expect(worker.openWindow).toHaveBeenCalledWith("/");
     });
 
     it("an app window already open is reused", async () => {
         const worker = fakeWorker();
         worker.focusOpenWindow.mockResolvedValue(true);
 
-        await handleNotificationClick(worker, "", { url: "/best-appointments", booking_url: null });
+        await handleNotificationClick(worker, "", { url: "/", booking_url: null });
 
         expect(worker.openWindow).not.toHaveBeenCalled();
     });

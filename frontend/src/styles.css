@@ -654,16 +654,6 @@ p {
     width: 100%;
 }
 
-.btn-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.btn-stack > .btn {
-    width: 100%;
-}
-
 .icon-btn {
     width: 44px;
     height: 44px;

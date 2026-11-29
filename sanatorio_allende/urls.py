@@ -31,11 +31,6 @@ urlpatterns = [
         name="api_selected_patient",
     ),
     path(
-        "api/patients/ntfy-test/",
-        views.PatientNtfyTestView.as_view(),
-        name="api_patient_ntfy_test",
-    ),
-    path(
         "api/find-appointments/",
         views.FindAppointmentView.as_view(),
         name="api_find_appointments",

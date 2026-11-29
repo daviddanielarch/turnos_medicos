@@ -232,7 +232,6 @@ class AppointmentHandler:
                 appointment_data,
                 notification_datetime,
                 comparison_result.notification_type,
-                ntfy_topic=patient.ntfy_topic,
                 user=patient.user,
                 booking_token=(
                     best_appointment.booking_token

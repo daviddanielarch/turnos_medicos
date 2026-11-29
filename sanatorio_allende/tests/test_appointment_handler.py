@@ -4,7 +4,6 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
-import requests
 from conftest import (
     TEST_DOCTOR,
     TEST_DOCTOR_FIELDS,
@@ -27,17 +26,14 @@ class TestAppointmentHandler:
     """Test appointment handler with real database operations"""
 
     @pytest.mark.django_db
-    @patch("sanatorio_allende.services.ntfy.requests.post")
+    @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
     def test_process_appointment_creates_new_when_no_existing(
         self,
-        mock_post: Any,
+        mock_push: Any,
         find_appointment: Any,
         patient: Any,
-        patient_with_ntfy_topic: Any,
     ) -> None:
         """Test that new appointments are created when no existing appointment"""
-        mock_post.return_value.ok = True
-
         current_time = timezone.now()
         future_time = current_time + datetime.timedelta(days=5)
 
@@ -74,22 +70,18 @@ class TestAppointmentHandler:
         assert best_appointment.confirmed is False
         assert best_appointment.confirmed_at is None
 
-        # Verify the ntfy notification was published
-        mock_post.assert_called_once()
-        assert mock_post.call_args[0][0] == "https://ntfy.sh"
+        # Verify the notification was pushed
+        mock_push.assert_called_once()
 
     @pytest.mark.django_db
-    @patch("sanatorio_allende.services.ntfy.requests.post")
+    @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
     def test_process_appointment_updates_existing_when_better(
         self,
-        mock_post: Any,
+        mock_push: Any,
         find_appointment: Any,
         patient: Any,
-        patient_with_ntfy_topic: Any,
     ) -> None:
         """Test that better appointments update existing ones"""
-        mock_post.return_value.ok = True
-
         current_time = timezone.now()
         existing_time = current_time + datetime.timedelta(days=10)
         better_time = current_time + datetime.timedelta(days=5)
@@ -130,21 +122,18 @@ class TestAppointmentHandler:
         assert existing_appointment.id_plantilla_turno == TEST_ID_PLANTILLA_TURNO
         assert existing_appointment.id_item_plantilla == TEST_ID_ITEM_PLANTILLA
 
-        # Verify the ntfy notification was published
-        mock_post.assert_called_once()
+        # Verify the notification was pushed
+        mock_push.assert_called_once()
 
     @pytest.mark.django_db
-    @patch("sanatorio_allende.services.ntfy.requests.post")
+    @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
     def test_process_appointment_updates_existing_when_worse(
         self,
-        mock_post: Any,
+        mock_push: Any,
         find_appointment: Any,
         patient: Any,
-        patient_with_ntfy_topic: Any,
     ) -> None:
         """Test that worse appointments update existing one"""
-        mock_post.return_value.ok = True
-
         current_time = timezone.now()
         existing_time = current_time + datetime.timedelta(days=5)
         worse_time = current_time + datetime.timedelta(days=10)
@@ -186,17 +175,14 @@ class TestAppointmentHandler:
         assert existing_appointment.id_item_plantilla == 299
 
     @pytest.mark.django_db
-    @patch("sanatorio_allende.services.ntfy.requests.post")
+    @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
     def test_process_appointment_removes_existing_when_worse_even_if_outside_timeframe(
         self,
-        mock_post: Any,
+        mock_push: Any,
         find_appointment: Any,
         patient: Any,
-        patient_with_ntfy_topic: Any,
     ) -> None:
         """Test that worse appointments remove existing ones even if outside timeframe"""
-        mock_post.return_value.ok = True
-
         # Set timeframe to 1 week
         find_appointment.desired_timeframe = "1 week"
         find_appointment.save()
@@ -238,13 +224,12 @@ class TestAppointmentHandler:
             BestAppointmentFound.objects.get(id=existing_appointment.id)
 
     @pytest.mark.django_db
-    @patch("sanatorio_allende.services.ntfy.requests.post")
+    @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
     def test_process_appointment_does_nothing_when_same(
         self,
-        mock_post: Any,
+        mock_push: Any,
         find_appointment: Any,
         patient: Any,
-        patient_with_ntfy_topic: Any,
     ) -> None:
         """Test that same appointments trigger no action"""
         current_time = timezone.now()
@@ -283,7 +268,7 @@ class TestAppointmentHandler:
         assert existing_appointment.datetime == appointment_time
 
         # Verify no notification was sent
-        mock_post.assert_not_called()
+        mock_push.assert_not_called()
 
     @pytest.mark.django_db
     def test_process_appointment_skips_outside_timeframe_for_new(
@@ -322,13 +307,12 @@ class TestAppointmentHandler:
         ).exists()
 
     @pytest.mark.django_db
-    @patch("sanatorio_allende.services.ntfy.requests.post")
+    @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
     def test_process_appointment_ignores_not_interested_appointments(
         self,
-        mock_post: Any,
+        mock_push: Any,
         find_appointment: Any,
         patient: Any,
-        patient_with_ntfy_topic: Any,
     ) -> None:
         """Test that not_interested appointments are ignored"""
         current_time = timezone.now()
@@ -372,16 +356,15 @@ class TestAppointmentHandler:
         assert result.notification_sent is False
 
         # Verify no notification was sent
-        mock_post.assert_not_called()
+        mock_push.assert_not_called()
 
     @pytest.mark.django_db
-    @patch("sanatorio_allende.services.ntfy.requests.post")
+    @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
     def test_process_appointment_handles_multiple_not_interested(
         self,
-        mock_post: Any,
+        mock_push: Any,
         find_appointment: Any,
         patient: Any,
-        patient_with_ntfy_topic: Any,
     ) -> None:
         """Test that multiple not_interested appointments are handled correctly"""
         current_time = timezone.now()
@@ -433,20 +416,17 @@ class TestAppointmentHandler:
         assert result.notification_sent is False
 
         # Verify no notification was sent
-        mock_post.assert_not_called()
+        mock_push.assert_not_called()
 
     @pytest.mark.django_db
-    @patch("sanatorio_allende.services.ntfy.requests.post")
+    @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
     def test_process_appointment_creates_appointment_data_correctly(
         self,
-        mock_post: Any,
+        mock_push: Any,
         find_appointment: Any,
         patient: Any,
-        patient_with_ntfy_topic: Any,
     ) -> None:
         """Test that appointment data is created with correct information and structure"""
-        mock_post.return_value.ok = True
-
         current_time = timezone.now()
         future_time = current_time + datetime.timedelta(days=5)
 
@@ -515,25 +495,22 @@ class TestAppointmentHandler:
         assert best_appointment.confirmed is False
         assert best_appointment.confirmed_at is None
 
-        # Verify the ntfy notification carries the appointment information
-        mock_post.assert_called_once()
-        notification = mock_post.call_args[1]["json"]
-        assert "Dr. Juan Pérez" in notification["title"]
-        assert "Cardiología" in notification["message"]
-        assert "CONSULTA" in notification["message"]
+        # Verify the notification carries the appointment information
+        mock_push.assert_called_once()
+        _, notification = mock_push.call_args[0]
+        assert "Dr. Juan Pérez" in notification.title
+        assert "Cardiología" in notification.body
+        assert "CONSULTA" in notification.body
 
     @pytest.mark.django_db
-    @patch("sanatorio_allende.services.ntfy.requests.post")
+    @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
     def test_process_appointment_updates_existing_within_timeframe(
         self,
-        mock_post: Any,
+        mock_push: Any,
         find_appointment: Any,
         patient: Any,
-        patient_with_ntfy_topic: Any,
     ) -> None:
         """Test that better appointments within timeframe update existing ones"""
-        mock_post.return_value.ok = True
-
         current_time = timezone.now()
         existing_time = current_time + datetime.timedelta(days=10)
         better_time = current_time + datetime.timedelta(days=5)
@@ -572,8 +549,8 @@ class TestAppointmentHandler:
         assert existing_appointment.id_plantilla_turno == TEST_ID_PLANTILLA_TURNO
         assert existing_appointment.id_item_plantilla == TEST_ID_ITEM_PLANTILLA
 
-        # Verify the ntfy notification was published
-        mock_post.assert_called_once()
+        # Verify the notification was pushed
+        mock_push.assert_called_once()
 
     @pytest.mark.django_db
     def test_process_appointment_no_exiting_appointment_and_null_new_appointment(
@@ -601,16 +578,13 @@ class TestSpecialtySearchAppointments:
     )
 
     @pytest.mark.django_db
-    @patch("sanatorio_allende.services.ntfy.requests.post")
+    @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
     def test_notification_names_the_doctor_who_has_the_appointment(
         self,
-        mock_post: Any,
+        mock_push: Any,
         specialty_find_appointment: Any,
         patient: Any,
-        patient_with_ntfy_topic: Any,
     ) -> None:
-        mock_post.return_value.ok = True
-
         AppointmentHandler.process_appointment(
             appointment_to_find=specialty_find_appointment,
             patient=patient,
@@ -620,15 +594,15 @@ class TestSpecialtySearchAppointments:
             },
         )
 
-        notification = mock_post.call_args[1]["json"]
-        assert "DRA. TRAUMA" in notification["title"]
-        assert "TRAUMATOLOGIA" in notification["message"]
+        _, notification = mock_push.call_args[0]
+        assert "DRA. TRAUMA" in notification.title
+        assert "TRAUMATOLOGIA" in notification.body
 
     @pytest.mark.django_db
-    @patch("sanatorio_allende.services.ntfy.requests.post")
+    @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
     def test_better_appointment_with_another_doctor_replaces_the_doctor(
         self,
-        mock_post: Any,
+        mock_push: Any,
         specialty_find_appointment: Any,
         patient: Any,
     ) -> None:
@@ -657,15 +631,13 @@ class TestSpecialtySearchAppointments:
         assert existing.doctor_name == "DR. HUESO"
 
     @pytest.mark.django_db
-    @patch("sanatorio_allende.services.ntfy.requests.post")
+    @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
     def test_lost_appointment_notification_names_the_doctor_who_had_it(
         self,
-        mock_post: Any,
+        mock_push: Any,
         specialty_find_appointment: Any,
         patient: Any,
-        patient_with_ntfy_topic: Any,
     ) -> None:
-        mock_post.return_value.ok = True
         BestAppointmentFound.objects.create(
             appointment_wanted=specialty_find_appointment,
             patient=patient,
@@ -681,77 +653,8 @@ class TestSpecialtySearchAppointments:
             new_appointment_data=None,
         )
 
-        notification = mock_post.call_args[1]["json"]
-        assert "DRA. TRAUMA" in notification["title"]
-
-
-class TestNtfyNotifications:
-    """Appointment notifications also go to the patient's ntfy topic"""
-
-    @pytest.mark.django_db
-    @patch("sanatorio_allende.services.ntfy.requests.post")
-    def test_new_appointment_is_published_to_ntfy(
-        self, mock_post: Any, find_appointment: Any, patient: Any
-    ) -> None:
-        patient.ntfy_topic = "turnos-david"
-        patient.save(update_fields=["ntfy_topic"])
-        mock_post.return_value.ok = True
-
-        AppointmentHandler.process_appointment(
-            appointment_to_find=find_appointment,
-            patient=patient,
-            new_appointment_data={
-                "datetime": timezone.now() + datetime.timedelta(days=5),
-                "doctor": TEST_DOCTOR,
-            },
-        )
-
-        mock_post.assert_called_once()
-        assert mock_post.call_args[0][0] == "https://ntfy.sh"
-        published = mock_post.call_args[1]["json"]
-        assert published["topic"] == "turnos-david"
-        assert "¡Nuevo turno!" in published["title"]
-        assert TEST_DOCTOR.name in published["title"]
-        assert "Cardiología" in published["message"]
-
-    @pytest.mark.django_db
-    @patch("sanatorio_allende.services.ntfy.requests.post")
-    def test_ntfy_failure_does_not_stop_the_search(
-        self, mock_post: Any, find_appointment: Any, patient: Any
-    ) -> None:
-        patient.ntfy_topic = "turnos-david"
-        patient.save(update_fields=["ntfy_topic"])
-        mock_post.side_effect = requests.ConnectionError("ntfy is down")
-
-        result = AppointmentHandler.process_appointment(
-            appointment_to_find=find_appointment,
-            patient=patient,
-            new_appointment_data={
-                "datetime": timezone.now() + datetime.timedelta(days=5),
-                "doctor": TEST_DOCTOR,
-            },
-        )
-
-        assert result.action == AppointmentActionType.CREATED
-        assert BestAppointmentFound.objects.filter(
-            appointment_wanted=find_appointment
-        ).exists()
-
-    @pytest.mark.django_db
-    @patch("sanatorio_allende.services.ntfy.requests.post")
-    def test_patient_without_a_topic_gets_no_ntfy(
-        self, mock_post: Any, find_appointment: Any, patient: Any
-    ) -> None:
-        AppointmentHandler.process_appointment(
-            appointment_to_find=find_appointment,
-            patient=patient,
-            new_appointment_data={
-                "datetime": timezone.now() + datetime.timedelta(days=5),
-                "doctor": TEST_DOCTOR,
-            },
-        )
-
-        mock_post.assert_not_called()
+        _, notification = mock_push.call_args[0]
+        assert "DRA. TRAUMA" in notification.title
 
 
 class TestBookingToken:
@@ -798,57 +701,6 @@ class TestBookingToken:
 
         existing.refresh_from_db()
         assert existing.booking_token not in (None, "", "old-token")
-
-    @pytest.mark.django_db
-    @patch("sanatorio_allende.services.ntfy.requests.post")
-    def test_ntfy_notification_has_a_reservar_button(
-        self, mock_post: Any, find_appointment: Any, patient: Any
-    ) -> None:
-        patient.ntfy_topic = "turnos-david"
-        patient.save(update_fields=["ntfy_topic"])
-        mock_post.return_value.ok = True
-
-        AppointmentHandler.process_appointment(
-            appointment_to_find=find_appointment,
-            patient=patient,
-            new_appointment_data={
-                "datetime": timezone.now() + datetime.timedelta(days=5),
-                "doctor": TEST_DOCTOR,
-            },
-        )
-
-        token = BestAppointmentFound.objects.get(
-            appointment_wanted=find_appointment
-        ).booking_token
-        [button] = mock_post.call_args[1]["json"]["actions"]
-        assert button["action"] == "http"
-        assert button["label"] == "Reservar"
-        assert button["method"] == "POST"
-        assert button["url"].endswith(f"/api/appointment/book/{token}/")
-
-    @pytest.mark.django_db
-    @patch("sanatorio_allende.services.ntfy.requests.post")
-    def test_lost_appointment_notification_has_no_button(
-        self, mock_post: Any, find_appointment: Any, patient: Any
-    ) -> None:
-        patient.ntfy_topic = "turnos-david"
-        patient.save(update_fields=["ntfy_topic"])
-        mock_post.return_value.ok = True
-        BestAppointmentFound.objects.create(
-            appointment_wanted=find_appointment,
-            patient=patient,
-            datetime=timezone.now() + datetime.timedelta(days=10),
-            booking_token="old-token",
-            **TEST_DOCTOR_FIELDS,
-        )
-
-        AppointmentHandler.process_appointment(
-            appointment_to_find=find_appointment,
-            patient=patient,
-            new_appointment_data=None,
-        )
-
-        assert not mock_post.call_args[1]["json"].get("actions")
 
 
 class TestWebPushNotifications:
@@ -899,28 +751,6 @@ class TestWebPushNotifications:
         _, message = mock_push.call_args[0]
         assert "Turno perdido" in message.title
         assert message.booking_url is None
-
-    @pytest.mark.django_db
-    @patch("sanatorio_allende.services.ntfy.requests.post")
-    @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
-    def test_push_and_ntfy_both_go_out(
-        self, mock_push: Any, mock_ntfy: Any, find_appointment: Any, patient: Any
-    ) -> None:
-        patient.ntfy_topic = "turnos-david"
-        patient.save(update_fields=["ntfy_topic"])
-        mock_ntfy.return_value.ok = True
-
-        AppointmentHandler.process_appointment(
-            appointment_to_find=find_appointment,
-            patient=patient,
-            new_appointment_data={
-                "datetime": timezone.now() + datetime.timedelta(days=5),
-                "doctor": TEST_DOCTOR,
-            },
-        )
-
-        mock_push.assert_called_once()
-        mock_ntfy.assert_called_once()
 
     @pytest.mark.django_db
     @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")

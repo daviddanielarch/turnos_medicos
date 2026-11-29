@@ -1808,7 +1808,7 @@ class TestEditFindAppointment:
 
 
 class TestEditPatient:
-    """Changing a patient's Allende login and ntfy topic"""
+    """Changing a patient's Allende login"""
 
     URL = "sanatorio_allende:api_patients"
 
@@ -1818,15 +1818,9 @@ class TestEditPatient:
         )
 
     @pytest.mark.django_db
-    def test_list_shows_the_topic_but_never_the_password(
-        self, client: Any, patient: Any
-    ) -> None:
-        patient.ntfy_topic = "turnos-juan"
-        patient.save(update_fields=["ntfy_topic"])
-
+    def test_list_never_shows_the_password(self, client: Any, patient: Any) -> None:
         [listed] = client.get(reverse(self.URL)).json()["patients"]
 
-        assert listed["ntfy_topic"] == "turnos-juan"
         assert patient.password not in json.dumps(listed)
 
     @pytest.mark.django_db
@@ -1895,127 +1889,39 @@ class TestEditPatient:
         assert patient.docid == "12345678"
 
     @pytest.mark.django_db
-    @patch("sanatorio_allende.views.Allende.validate_credentials")
-    def test_ntfy_topic_alone_does_not_touch_allende(
-        self, mock_validate: Any, client: Any, patient: Any
-    ) -> None:
-        response = self.edit(
-            client, {"patient_id": patient.id, "ntfy_topic": "turnos-juan"}
-        )
-
-        assert response.status_code == 200
-        mock_validate.assert_not_called()
-        patient.refresh_from_db()
-        assert patient.ntfy_topic == "turnos-juan"
-        assert patient.token == "test_auth_token_123"
-
-    @pytest.mark.django_db
-    def test_empty_topic_turns_ntfy_off(self, client: Any, patient: Any) -> None:
-        patient.ntfy_topic = "turnos-juan"
-        patient.save(update_fields=["ntfy_topic"])
-
-        self.edit(client, {"patient_id": patient.id, "ntfy_topic": ""})
-
-        patient.refresh_from_db()
-        assert patient.ntfy_topic == ""
-
-    @pytest.mark.django_db
-    def test_invalid_topic_is_rejected(self, client: Any, patient: Any) -> None:
-        response = self.edit(
-            client, {"patient_id": patient.id, "ntfy_topic": "with spaces"}
-        )
-
-        assert response.status_code == 400
-        patient.refresh_from_db()
-        assert patient.ntfy_topic == ""
-
-    @pytest.mark.django_db
     def test_other_users_patient_cannot_be_edited(
         self, evil_client: Any, patient: Any
     ) -> None:
         response = self.edit(
-            evil_client, {"patient_id": patient.id, "ntfy_topic": "hijacked"}
+            evil_client, {"patient_id": patient.id, "password": "hijacked"}
         )
 
         assert response.status_code == 404
         patient.refresh_from_db()
-        assert patient.ntfy_topic == ""
-
-    @pytest.mark.django_db
-    @patch("sanatorio_allende.services.ntfy.requests.post")
-    def test_test_notification_goes_to_the_patients_topic(
-        self, mock_post: Any, client: Any, patient: Any
-    ) -> None:
-        patient.ntfy_topic = "turnos-juan"
-        patient.save(update_fields=["ntfy_topic"])
-        mock_post.return_value.ok = True
-
-        response = client.post(
-            reverse("sanatorio_allende:api_patient_ntfy_test"),
-            json.dumps({"patient_id": patient.id}),
-            content_type="application/json",
-        )
-
-        assert response.status_code == 200
-        assert mock_post.call_args[1]["json"]["topic"] == "turnos-juan"
-
-    @pytest.mark.django_db
-    @patch("sanatorio_allende.services.ntfy.requests.post")
-    def test_failed_test_notification_shows_ntfys_reason(
-        self, mock_post: Any, client: Any, patient: Any
-    ) -> None:
-        patient.ntfy_topic = "turnos-juan"
-        patient.save(update_fields=["ntfy_topic"])
-        mock_post.return_value.ok = False
-        mock_post.return_value.status_code = 429
-        mock_post.return_value.text = "limit reached"
-
-        response = client.post(
-            reverse("sanatorio_allende:api_patient_ntfy_test"),
-            json.dumps({"patient_id": patient.id}),
-            content_type="application/json",
-        )
-
-        assert response.status_code == 502
-        assert "429" in response.json()["error"]
-
-    @pytest.mark.django_db
-    def test_test_notification_needs_a_topic(self, client: Any, patient: Any) -> None:
-        response = client.post(
-            reverse("sanatorio_allende:api_patient_ntfy_test"),
-            json.dumps({"patient_id": patient.id}),
-            content_type="application/json",
-        )
-
-        assert response.status_code == 400
+        assert patient.password != "hijacked"
 
 
 def routed_post(allende_booking: dict) -> Any:
-    """Stands in for requests.post: Allende's booking endpoint and ntfy.sh"""
-    published: list = []
+    """Stands in for requests.post: only Allende's booking endpoint is expected"""
 
     def post(url: str, **kwargs: Any) -> MagicMock:
+        if not url.endswith("turnos/Asignar"):
+            raise AssertionError(f"Unexpected POST to {url}")
         response = MagicMock()
         response.status_code = 200
         response.ok = True
-        if url.endswith("turnos/Asignar"):
-            response.json.return_value = allende_booking
-        elif url == "https://ntfy.sh":
-            published.append(kwargs["json"])
-        else:
-            raise AssertionError(f"Unexpected POST to {url}")
+        response.json.return_value = allende_booking
         return response
 
-    post.published = published  # type: ignore[attr-defined]
     return post
 
 
 class TestBookFromNotification:
-    """The Reservar button in an ntfy notification books with just its link"""
+    """The Reservar button in a push notification books with just its link"""
 
     @staticmethod
     def book(token: str) -> Any:
-        # No login: the ntfy app calls the link on its own
+        # No login: the service worker calls the link on its own
         return Client().post(
             reverse("sanatorio_allende:api_book_from_notification", args=[token])
         )
@@ -2024,14 +1930,10 @@ class TestBookFromNotification:
     def notified_appointment(self, best_appointment_found: Any, patient: Any) -> Any:
         best_appointment_found.booking_token = "secret-booking-token"
         best_appointment_found.save(update_fields=["booking_token"])
-        patient.ntfy_topic = "turnos-juan"
-        patient.save(update_fields=["ntfy_topic"])
         return best_appointment_found
 
     @pytest.mark.django_db
-    def test_books_the_appointment_and_reports_it_on_ntfy(
-        self, notified_appointment: Any
-    ) -> None:
+    def test_books_the_appointment(self, notified_appointment: Any) -> None:
         post = routed_post({"Entidad": {"Id": TEST_CONFIRMED_ID_TURNO}})
         with patch("requests.post", side_effect=post):
             response = self.book("secret-booking-token")
@@ -2040,14 +1942,9 @@ class TestBookFromNotification:
         notified_appointment.refresh_from_db()
         assert notified_appointment.confirmed is True
         assert notified_appointment.confirmed_id_turno == TEST_CONFIRMED_ID_TURNO
-        [report] = post.published
-        assert report["topic"] == "turnos-juan"
-        assert "reservado" in report["title"].lower()
 
     @pytest.mark.django_db
-    def test_rejected_booking_reports_allendes_reason_on_ntfy(
-        self, notified_appointment: Any
-    ) -> None:
+    def test_rejected_booking_is_not_confirmed(self, notified_appointment: Any) -> None:
         post = routed_post({"IsOk": False, "Message": "El turno ya fue asignado"})
         with patch("requests.post", side_effect=post):
             response = self.book("secret-booking-token")
@@ -2055,8 +1952,6 @@ class TestBookFromNotification:
         assert response.status_code == 400
         notified_appointment.refresh_from_db()
         assert notified_appointment.confirmed is False
-        [report] = post.published
-        assert "El turno ya fue asignado" in report["message"]
 
     @pytest.mark.django_db
     def test_unknown_link_books_nothing(self, notified_appointment: Any) -> None:

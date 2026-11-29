@@ -101,7 +101,7 @@ class TestSendWebPush:
         assert payload == {
             "title": MESSAGE.title,
             "body": MESSAGE.body,
-            "url": "/best-appointments",
+            "url": "/",
             "booking_url": MESSAGE.booking_url,
         }
 

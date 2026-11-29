@@ -26,7 +26,7 @@ class PushMessage:
     title: str
     body: str
     # Opened when the notification itself is tapped
-    url: str = "/best-appointments"
+    url: str = "/"
     # Called by the service worker's Reservar button, when there is one
     booking_url: Optional[str] = None
 
