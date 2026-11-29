@@ -671,7 +671,7 @@ class PatientListView(LoginRequiredMixin, View):
         assert isinstance(request.user, User)
         # Optimized: Use only() to fetch specific fields
         patients = PacienteAllende.objects.filter(user=request.user).only(
-            "id", "name", "id_paciente", "docid", "updated_at"
+            "id", "name", "id_paciente", "docid", "updated_at", "login_rejections"
         )
 
         patients_data = []
@@ -682,6 +682,7 @@ class PatientListView(LoginRequiredMixin, View):
                     "name": patient.name,
                     "id_paciente": patient.id_paciente,
                     "docid": patient.docid,
+                    "password_rejected": patient.password_rejected,
                     "updated_at": (
                         patient.updated_at.isoformat() if patient.updated_at else None
                     ),
@@ -811,7 +812,9 @@ class PatientListView(LoginRequiredMixin, View):
             patient.docid = docid
             patient.password = password
             patient.token = None
-            update_fields += ["docid", "password", "token"]
+            # Allende accepted them, so the search may log in again
+            patient.login_rejections = 0
+            update_fields += ["docid", "password", "token", "login_rejections"]
 
         if update_fields:
             patient.save(update_fields=update_fields)
