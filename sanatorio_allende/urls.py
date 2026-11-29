@@ -43,9 +43,4 @@ urlpatterns = [
         views.BookFromNotificationView.as_view(),
         name="api_book_from_notification",
     ),
-    path(
-        "api/device-registrations/",
-        views.DeviceRegistrationView.as_view(),
-        name="api_register_device",
-    ),
 ]

@@ -103,24 +103,3 @@ class BestAppointmentFound(models.Model):
     class Meta:
         # Allow multiple BestAppointmentFound per FindAppointment
         unique_together = [["appointment_wanted", "patient", "datetime"]]
-
-
-class DeviceRegistration(models.Model):
-    """
-    Model to store device registration for push notifications
-    """
-
-    user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True)
-    push_token = models.CharField(max_length=255, unique=True)
-    platform = models.CharField(max_length=50, default="expo")  # expo, ios, android
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-    is_active = models.BooleanField(default=True)
-
-    def __str__(self) -> str:
-        return f"{self.platform} - {self.push_token[:20]}..."
-
-    class Meta:
-        verbose_name = "Device Registration"
-        verbose_name_plural = "Device Registrations"
-        ordering = ["-created_at"]

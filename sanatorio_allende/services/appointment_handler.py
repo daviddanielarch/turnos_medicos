@@ -3,7 +3,6 @@ from datetime import datetime
 from enum import Enum
 from typing import Optional
 
-from django.contrib.auth.models import User
 from django.utils import timezone
 
 from sanatorio_allende.models import (
@@ -52,7 +51,6 @@ class AppointmentHandler:
         cls,
         appointment_to_find: FindAppointment,
         patient: PacienteAllende,
-        user: User,
         new_appointment_data: Optional[dict] = None,
     ) -> AppointmentProcessingResult:
         """
@@ -62,7 +60,6 @@ class AppointmentHandler:
             appointment: The FindAppointment object
             patient: The PacienteAllende object
             appointment_data: Dictionary containing appointment data including datetime and additional fields
-            user: The user to send notifications to
 
         Returns:
             Dictionary with processing result
@@ -143,7 +140,6 @@ class AppointmentHandler:
             appointment_to_find,
             patient,
             complete_appointment_data,
-            user,
         )
 
         return result
@@ -155,7 +151,6 @@ class AppointmentHandler:
         appointment_to_find: FindAppointment,
         patient: PacienteAllende,
         appointment_data: AppointmentData,
-        user: User,
     ) -> AppointmentProcessingResult:
         """Handle the specific action from comparison result"""
 
@@ -233,11 +228,10 @@ class AppointmentHandler:
             )
 
             notification_datetime = timezone.localtime(notification_datetime)
-            push_result = AppointmentNotificationService.send_appointment_notification(
+            AppointmentNotificationService.send_appointment_notification(
                 appointment_data,
                 notification_datetime,
                 comparison_result.notification_type,
-                user,
                 ntfy_topic=patient.ntfy_topic,
                 booking_token=(
                     best_appointment.booking_token
@@ -245,9 +239,6 @@ class AppointmentHandler:
                     in (AppointmentAction.CREATE_NEW, AppointmentAction.UPDATE_EXISTING)
                     else None
                 ),
-            )
-            AppointmentNotificationService.log_notification_result(
-                push_result, appointment_data, comparison_result.notification_type
             )
             result.notification_sent = True
         else:

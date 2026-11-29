@@ -20,7 +20,6 @@ from sanatorio_allende.services.patient_allende import PatientAllende
 
 from .models import (
     BestAppointmentFound,
-    DeviceRegistration,
     FindAppointment,
     PacienteAllende,
 )
@@ -752,53 +751,6 @@ class PatientListView(LoginRequiredMixin, View):
                 },
                 status=404,
             )
-
-
-@method_decorator(csrf_exempt, name="dispatch")
-class DeviceRegistrationView(LoginRequiredMixin, View):
-    """Class-based view for DeviceRegistration operations"""
-
-    def post(self, request: HttpRequest) -> JsonResponse:
-        """Register or update a device for push notifications"""
-        try:
-            data = json.loads(request.body)
-        except json.JSONDecodeError:
-            return JsonResponse(
-                {"success": False, "error": "Invalid JSON"},
-                status=400,
-            )
-        push_token = data.get("push_token")
-        platform = data.get("platform", "expo")
-
-        if not push_token:
-            return JsonResponse(
-                {"success": False, "error": "push_token is required"},
-                status=400,
-            )
-
-        # Optimized: Use get_or_create to avoid duplicate queries
-        device, created = DeviceRegistration.objects.get_or_create(
-            push_token=push_token,
-            defaults={
-                "platform": platform,
-                "is_active": True,
-                "user": request.user,
-            },
-        )
-
-        if not created:
-            # Optimized: Update only specific fields
-            device.platform = platform
-            device.is_active = True
-            device.save(update_fields=["platform", "is_active"])
-
-        return JsonResponse(
-            {
-                "success": True,
-                "message": "Device registered successfully",
-                "created": created,
-            }
-        )
 
 
 @method_decorator(csrf_exempt, name="dispatch")
