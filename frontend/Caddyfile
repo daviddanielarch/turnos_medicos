@@ -1,0 +1,20 @@
+{
+	admin off
+}
+
+:{$PORT:8080} {
+	root * /srv
+	encode gzip zstd
+
+	# Hashed bundles can be cached forever
+	@immutable path /assets/*
+	header @immutable Cache-Control "public, max-age=31536000, immutable"
+	# Everything else, including index.html and the service worker, must be revalidated
+	# so a new deploy reaches the installed app
+	@mutable not path /assets/*
+	header @mutable Cache-Control "no-cache"
+
+	# Client-side routing: unknown paths fall back to index.html
+	try_files {path} /index.html
+	file_server
+}

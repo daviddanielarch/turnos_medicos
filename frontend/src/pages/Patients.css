@@ -1,0 +1,60 @@
+/* Room under the last card so the add button never covers it */
+.patients-body {
+    padding-bottom: 96px;
+}
+
+.patient-card-selected {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+    background: #f0f8ff;
+}
+
+/* The card's info area selects the patient; reset the button look */
+.patient-select {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 0;
+    border: none;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.patient-select .card-title {
+    font-size: 18px;
+}
+
+.patient-date {
+    font-size: 12px;
+    color: var(--text-faint);
+}
+
+.patient-action {
+    padding: 12px;
+    flex-shrink: 0;
+}
+
+.patient-edit {
+    background: var(--primary);
+    color: #fff;
+}
+
+.patients-fab {
+    position: fixed;
+    right: max(20px, calc((100vw - 720px) / 2 + 20px));
+    bottom: calc(var(--tab-height) + env(safe-area-inset-bottom) + 20px);
+    z-index: 5;
+    width: 56px;
+    height: 56px;
+    border: none;
+    border-radius: 50%;
+    background: var(--primary);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+    cursor: pointer;
+}
