@@ -17,6 +17,9 @@ resource "railway_variable" "app_vars" {
     "AUTH0_MANAGEMENT_CLIENT_ID"     = "moEtqx1MjnV429odXtz4gDU32PtYnugq"
     "AUTH0_MANAGEMENT_CLIENT_SECRET" = data.aws_secretsmanager_secret_version.auth0_secret.secret_string
 
+    # Encrypts the patients' Allende credentials
+    "PATIENT_CREDENTIALS_KEYS" = data.aws_secretsmanager_secret_version.patient_credentials_keys.secret_string
+
     # Database Configuration
     "PGDATABASE" = "railway"
     "PGHOST"     = "postgres.railway.internal"
