@@ -71,9 +71,13 @@ class TestSendWebPush:
         self, user: User, evil_user: User
     ) -> None:
         """Real encryption and VAPID signing: only the HTTP call is faked"""
-        phone = browser_subscription(user, "https://push.example/phone")
-        laptop = browser_subscription(user, "https://push.example/laptop")
-        browser_subscription(evil_user, "https://push.example/someone-else")
+        phone = browser_subscription(user, "https://fcm.googleapis.com/fcm/send/phone")
+        laptop = browser_subscription(
+            user, "https://updates.push.services.mozilla.com/wpush/v2/laptop"
+        )
+        browser_subscription(
+            evil_user, "https://fcm.googleapis.com/fcm/send/someone-else"
+        )
 
         with override_settings(**vapid_keys()), patch(
             "pywebpush.requests.post", return_value=push_response(201)
@@ -92,7 +96,7 @@ class TestSendWebPush:
     def test_payload_carries_the_reservar_link_for_the_service_worker(
         self, mock_webpush: Any, user: User
     ) -> None:
-        browser_subscription(user, "https://push.example/phone")
+        browser_subscription(user, "https://fcm.googleapis.com/fcm/send/phone")
 
         with override_settings(**vapid_keys()):
             send_web_push(user, MESSAGE)
@@ -106,12 +110,30 @@ class TestSendWebPush:
         }
 
     @pytest.mark.django_db
+    def test_stored_endpoints_that_are_not_a_push_service_are_never_called(
+        self, user: User
+    ) -> None:
+        """Rows saved before the endpoint was checked cannot reach the network"""
+        phone = browser_subscription(user, "https://fcm.googleapis.com/fcm/send/phone")
+        browser_subscription(user, "http://backend.railway.internal:8080/admin/")
+
+        with override_settings(**vapid_keys()), patch(
+            "pywebpush.requests.post", return_value=push_response(201)
+        ) as mock_post:
+            sent = send_web_push(user, MESSAGE)
+
+        assert sent == 1
+        assert [call[0][0] for call in mock_post.call_args_list] == [phone.endpoint]
+        # It can never deliver, so it is not kept around
+        assert list(PushSubscription.objects.all()) == [phone]
+
+    @pytest.mark.django_db
     @pytest.mark.parametrize("status_code", [404, 410])
     @patch("sanatorio_allende.services.web_push.webpush")
     def test_subscriptions_the_browser_dropped_are_deleted(
         self, mock_webpush: Any, user: User, status_code: int
     ) -> None:
-        browser_subscription(user, "https://push.example/gone")
+        browser_subscription(user, "https://web.push.apple.com/gone")
         mock_webpush.side_effect = WebPushException(
             "gone", response=push_response(status_code)
         )
@@ -127,7 +149,7 @@ class TestSendWebPush:
     def test_other_failures_keep_the_subscription_and_do_not_raise(
         self, mock_webpush: Any, user: User
     ) -> None:
-        browser_subscription(user, "https://push.example/phone")
+        browser_subscription(user, "https://fcm.googleapis.com/fcm/send/phone")
         mock_webpush.side_effect = WebPushException("busy", response=push_response(503))
 
         with override_settings(**vapid_keys()):
@@ -140,7 +162,7 @@ class TestSendWebPush:
     def test_nothing_is_sent_without_vapid_keys(
         self, mock_webpush: Any, user: User
     ) -> None:
-        browser_subscription(user, "https://push.example/phone")
+        browser_subscription(user, "https://fcm.googleapis.com/fcm/send/phone")
 
         with override_settings(VAPID_PRIVATE_KEY="", VAPID_PUBLIC_KEY=""):
             assert send_web_push(user, MESSAGE) == 0

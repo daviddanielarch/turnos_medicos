@@ -438,7 +438,7 @@ class TestAppointmentHandler:
             doctor_name="Dr. Test",
             especialidad_name="Test Specialty",
             tipo_de_turno_name="Test Appointment",
-            patient_dni="12345678",
+            patient_name="Juan Pérez",
             desired_timeframe="2 weeks",
             duracion_individual=TEST_DURACION_INDIVIDUAL,
             id_plantilla_turno=TEST_ID_PLANTILLA_TURNO,
@@ -449,7 +449,7 @@ class TestAppointmentHandler:
         assert appointment_data_obj.doctor_name == "Dr. Test"
         assert appointment_data_obj.especialidad_name == "Test Specialty"
         assert appointment_data_obj.tipo_de_turno_name == "Test Appointment"
-        assert appointment_data_obj.patient_dni == "12345678"
+        assert appointment_data_obj.patient_name == "Juan Pérez"
         assert appointment_data_obj.desired_timeframe == "2 weeks"
         assert appointment_data_obj.duracion_individual == TEST_DURACION_INDIVIDUAL
         assert appointment_data_obj.id_plantilla_turno == TEST_ID_PLANTILLA_TURNO
@@ -460,7 +460,7 @@ class TestAppointmentHandler:
             doctor_name="Dr. Test",
             especialidad_name="Test Specialty",
             tipo_de_turno_name="Test Appointment",
-            patient_dni="12345678",
+            patient_name="Juan Pérez",
             desired_timeframe="2 weeks",
         )
 
@@ -784,6 +784,29 @@ class TestWebPushNotifications:
         assert TEST_DOCTOR.name in message.title
         assert "Cardiología" in message.body
         assert message.booking_url.endswith(f"/api/appointment/book/{token}/")
+
+    @pytest.mark.django_db
+    @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")
+    def test_lock_screen_shows_the_patients_name_not_their_dni(
+        self, mock_push: Any, find_appointment: Any, patient: Any
+    ) -> None:
+        """A notification is readable on a locked phone"""
+        patient.name = "María Gómez"
+        patient.save()
+
+        AppointmentHandler.process_appointment(
+            appointment_to_find=find_appointment,
+            patient=patient,
+            new_appointment_data={
+                "datetime": timezone.now() + datetime.timedelta(days=5),
+                "doctor": TEST_DOCTOR,
+            },
+        )
+
+        _, message = mock_push.call_args[0]
+        assert "María Gómez" in message.title
+        for text in (message.title, message.body):
+            assert patient.docid not in text
 
     @pytest.mark.django_db
     @patch("sanatorio_allende.services.appointment_notification_service.send_web_push")

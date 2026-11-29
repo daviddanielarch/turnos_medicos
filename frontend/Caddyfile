@@ -6,6 +6,21 @@
 	root * /srv
 	encode gzip zstd
 
+	# Auth0 keeps the session in localStorage, so any injected script could take
+	# the account: only our own code runs. The page talks to the API (the same
+	# VITE_API_HOST the bundle is built with; Railway also passes it at runtime)
+	# and to Auth0, whose hidden iframe renews the session; Inter comes from
+	# Google Fonts. Every source here was read off the built dist/.
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' {$VITE_API_HOST:https://turnos-medicos.up.railway.app} https://daviddanielarch.auth0.com; frame-src https://daviddanielarch.auth0.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' https://daviddanielarch.auth0.com; frame-ancestors 'none'"
+		# For browsers without frame-ancestors
+		X-Frame-Options DENY
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		Strict-Transport-Security "max-age=31536000"
+	}
+
 	# Hashed bundles can be cached forever
 	@immutable path /assets/*
 	header @immutable Cache-Control "public, max-age=31536000, immutable"

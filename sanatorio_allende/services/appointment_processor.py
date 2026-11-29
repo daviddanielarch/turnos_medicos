@@ -33,7 +33,7 @@ class AppointmentData:
     doctor_name: str
     especialidad_name: str
     tipo_de_turno_name: str
-    patient_dni: str
+    patient_name: str
     desired_timeframe: str
     duracion_individual: Optional[int] = None
     id_plantilla_turno: Optional[int] = None
@@ -172,7 +172,7 @@ class AppointmentProcessor:
         doctor_name: str,
         especialidad_name: str,
         tipo_de_turno_name: str,
-        patient_dni: str,
+        patient_name: str,
         desired_timeframe: str,
         duracion_individual: Optional[int] = None,
         id_plantilla_turno: Optional[int] = None,
@@ -185,7 +185,7 @@ class AppointmentProcessor:
             doctor_name: Name of the doctor
             especialidad_name: Name of the medical specialty
             tipo_de_turno_name: Name of the appointment type
-            patient_dni: Patient's DNI
+            patient_name: Patient's name, as Allende has it
             desired_timeframe: Desired timeframe for appointments
             duracion_individual: Duration of the individual appointment
             id_plantilla_turno: ID of the appointment template
@@ -198,7 +198,7 @@ class AppointmentProcessor:
             doctor_name=doctor_name,
             especialidad_name=especialidad_name,
             tipo_de_turno_name=tipo_de_turno_name,
-            patient_dni=patient_dni,
+            patient_name=patient_name,
             desired_timeframe=desired_timeframe,
             duracion_individual=duracion_individual,
             id_plantilla_turno=id_plantilla_turno,

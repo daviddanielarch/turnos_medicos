@@ -45,7 +45,7 @@ class AppointmentNotificationService:
         else:
             title_prefix = "Turno perdido"
         title = (
-            f"{title_prefix} - {appointment_data.patient_dni} - "
+            f"{title_prefix} - {appointment_data.patient_name} - "
             f"{appointment_data.doctor_name} - {datetime_str}"
         )
 

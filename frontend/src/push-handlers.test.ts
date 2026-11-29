@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { handleNotificationClick, handlePush, PushPayload } from "./push-handlers";
+import { API_HOST } from "./config";
+import { handleNotificationClick, handlePush, NotificationData, PushPayload } from "./push-handlers";
 
 const payload: PushPayload = {
     title: "¡Nuevo turno! - BITAR IVAN JOSE - 02/12/2026 08:45",
     body: "BITAR IVAN JOSE - Traumatología del HOMBRO (CONSULTA)",
     url: "/",
-    booking_url: "https://backend.example/api/appointment/book/token/",
+    booking_url: `${API_HOST}/api/appointment/book/token/`,
 };
 
 function fakeWorker(fetchResponse?: Response) {
@@ -46,6 +47,42 @@ describe("handlePush", () => {
         await handlePush(worker, { ...payload, title: "Turno perdido", booking_url: null });
 
         expect(worker.showNotification.mock.calls[0][1].actions).toEqual([]);
+    });
+});
+
+// Pushes the payload and taps the notification it shows
+async function pushAndTap(payload: PushPayload, action: string) {
+    const worker = fakeWorker();
+    await handlePush(worker, payload);
+    const [, options] = worker.showNotification.mock.calls[0];
+    worker.showNotification.mockClear();
+    await handleNotificationClick(worker, action, options.data as NotificationData);
+    return { worker, actions: options.actions };
+}
+
+// Only whoever holds the VAPID private key can push, but if it leaked the
+// notification still must not take the user, or their booking, elsewhere
+describe("a push that points outside the app", () => {
+    it("opens the app's home instead of another site", async () => {
+        const { worker } = await pushAndTap({ ...payload, url: "https://evil.example/login" }, "");
+
+        expect(worker.openWindow).toHaveBeenCalledWith("/");
+    });
+
+    it("still opens a page of the app", async () => {
+        const { worker } = await pushAndTap({ ...payload, url: "/turnos" }, "");
+
+        expect(worker.openWindow).toHaveBeenCalledWith("/turnos");
+    });
+
+    it("has no Reservar button and posts nowhere when the booking link is not the API's", async () => {
+        const { worker, actions } = await pushAndTap(
+            { ...payload, booking_url: "https://evil.example/api/appointment/book/token/" },
+            "reservar",
+        );
+
+        expect(actions).toEqual([]);
+        expect(worker.fetch).not.toHaveBeenCalled();
     });
 });
 
