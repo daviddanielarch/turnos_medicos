@@ -13,6 +13,9 @@ resource "railway_service" "buscar_turnos" {
 
 resource "railway_variable" "buscar_turnos_vars" {
   for_each = {
+    # Encrypts the patients' Allende credentials
+    "PATIENT_CREDENTIALS_KEYS" = data.aws_secretsmanager_secret_version.patient_credentials_keys.secret_string
+
     # Database Configuration
     "PGDATABASE" = "railway"
     "PGHOST"     = "postgres.railway.internal"

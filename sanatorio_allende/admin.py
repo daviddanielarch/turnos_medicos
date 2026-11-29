@@ -38,3 +38,5 @@ class PacienteAllendeAdmin(admin.ModelAdmin):
     list_display = ["name", "id_paciente", "id_financiador", "id_plan"]
     list_filter = ["id_paciente", "id_financiador", "id_plan"]
     search_fields = ["id_paciente", "name"]
+    # The Allende credentials are never shown, not even to an admin
+    exclude = ["docid", "docid_index", "password", "token"]
