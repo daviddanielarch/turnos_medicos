@@ -1161,7 +1161,7 @@ class PushTestView(LoginRequiredMixin, View):
         sent = send_web_push(
             request.user,
             PushMessage(
-                title="Turnos Médicos",
+                title="Se Canceló",
                 body="Notificación de prueba: las notificaciones están activadas.",
             ),
         )

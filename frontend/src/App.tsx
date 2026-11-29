@@ -2,6 +2,7 @@ import { useAuth0 } from "@auth0/auth0-react";
 import { Bell, CalendarCheck, ChevronsUpDown, CloudOff, LogOut, Users } from "lucide-react";
 import { Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
 import apiService from "./api";
+import { APP_NAME } from "./brand";
 import Avatar from "./components/Avatar";
 import LogoMark from "./components/LogoMark";
 import EmptyState from "./components/EmptyState";
@@ -101,7 +102,7 @@ function Navigation() {
                 <span className="brand-mark">
                     <LogoMark size={20} />
                 </span>
-                Turnos
+                {APP_NAME}
             </div>
 
             {selectedPatient && (

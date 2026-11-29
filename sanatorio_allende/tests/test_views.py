@@ -2337,6 +2337,7 @@ class TestPushSubscriptions:
 
         assert response.status_code == 200
         assert mock_send.call_args[0][0] == user
+        assert mock_send.call_args[0][1].title == "Se Canceló"
         assert response.json()["sent"] == 2
 
     @pytest.mark.django_db
