@@ -1,20 +1,43 @@
 import secrets
+from typing import Any
 
 from django.contrib.auth.models import User
 from django.db import models
 from django.utils import timezone
+
+from sanatorio_allende.credentials import dni_index, dni_indexes
+from sanatorio_allende.fields import EncryptedTextField
+
+
+class PacienteAllendeQuerySet(models.QuerySet):
+    def with_docid(self, docid: str) -> "PacienteAllendeQuerySet":
+        """The patients with this DNI (the DNI itself is encrypted, so it goes by its HMAC)"""
+        return self.filter(docid_index__in=dni_indexes(docid))
 
 
 class PacienteAllende(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True)
     name = models.CharField(max_length=255)
     id_paciente = models.CharField(max_length=255, null=True, blank=True)
-    docid = models.CharField(max_length=255)
-    password = models.CharField(max_length=255)
-    token = models.CharField(max_length=2048, null=True, blank=True)
+    # Allende credentials, encrypted at rest (see credentials.py)
+    docid = EncryptedTextField()
+    docid_index = models.CharField(max_length=64, db_index=True, editable=False)
+    password = EncryptedTextField()
+    token = EncryptedTextField(null=True, blank=True)
     id_financiador = models.IntegerField(null=True, blank=True)
     id_plan = models.IntegerField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = PacienteAllendeQuerySet.as_manager()
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        # Keep the HMAC in step with the DNI, unless the DNI wasn't loaded
+        if "docid" not in self.get_deferred_fields():
+            self.docid_index = dni_index(self.docid)
+            update_fields = kwargs.get("update_fields")
+            if update_fields is not None and "docid" in update_fields:
+                kwargs["update_fields"] = {*update_fields, "docid_index"}
+        super().save(*args, **kwargs)
 
     def __str__(self) -> str:
         return f"{self.name} - {self.id_paciente}"

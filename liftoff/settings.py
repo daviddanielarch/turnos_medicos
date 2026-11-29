@@ -16,6 +16,7 @@ from pathlib import Path
 
 import sentry_sdk
 
+from liftoff.credentials_keys import credentials_keys_from
 from liftoff.secret_key import secret_key_from
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -27,6 +28,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Comes from DJANGO_SECRET_KEY; production refuses to start without it
 SECRET_KEY = secret_key_from(os.environ)
+
+# Encrypt the patients' Allende credentials, newest first; production refuses
+# to start without them
+PATIENT_CREDENTIALS_KEYS: list[str] = credentials_keys_from(os.environ)
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = False

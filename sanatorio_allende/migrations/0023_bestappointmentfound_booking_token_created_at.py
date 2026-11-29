@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("sanatorio_allende", "0021_remove_pacienteallende_ntfy_topic"),
+        ("sanatorio_allende", "0022_encrypt_patient_credentials"),
     ]
 
     operations = [
