@@ -8,22 +8,20 @@ This system helps patients find and manage medical appointments at Sanatorio All
 
 - **Automated Appointment Finder**: Polls Allende's patient portal API for freed-up appointment slots
 - **Django Backend API**: RESTful API with Auth0 authentication
-- **React Native Mobile App**: Cross-platform mobile application for patients
-- **Push Notifications**: Mobile push notifications for appointment updates
+- **ntfy Notifications**: Appointment updates published to each patient's [ntfy.sh](https://ntfy.sh) topic, with a button to book the appointment
 
 ## 🏗️ Architecture
 
 ```
 ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│   Mobile App    │    │  Django Backend │    │  Allende Portal │
-│  (React Native) │◄──►│     (API)       │◄──►│      (API)      │
+│     ntfy.sh     │◄───│  Django Backend │◄──►│  Allende Portal │
+│ (notifications) │    │     (API)       │    │      (API)      │
 └─────────────────┘    └─────────────────┘    └─────────────────┘
-         │                       │                     
-         │                       │                     
-         ▼                       ▼                     
-┌─────────────────┐    ┌─────────────────┐  
-│   Auth0 Auth    │    │  PostgreSQL DB  │  
-└─────────────────┘    └─────────────────┘  
+                                 │
+                                 ▼
+                       ┌─────────────────┐
+                       │  PostgreSQL DB  │
+                       └─────────────────┘
 ```
 
 ## 🚀 Features
@@ -31,16 +29,9 @@ This system helps patients find and manage medical appointments at Sanatorio All
 ### Core Functionality
 
 - **Automated Appointment Monitoring**: Continuously checks for better appointment slots
-- **Real-time Notifications**: Push notifications for appointment updates
-- **Multi-platform Support**: Web API and mobile app
+- **Real-time Notifications**: ntfy.sh notifications for appointment updates
 - **User Authentication**: Secure Auth0-based authentication
 - **Patient Management**: Multiple patient profiles per user
-
-### Mobile App Features
-
-- **Cross-platform**: iOS and Android support via React Native/Expo
-- **Real-time Updates**: Live appointment status updates
-- **Push Notifications**: Instant alerts for appointment changes
 
 ### Backend Features
 
@@ -55,14 +46,12 @@ This system helps patients find and manage medical appointments at Sanatorio All
 ### System Requirements
 
 - **Python 3.8+**
-- **Node.js 18+**
 - **PostgreSQL 15+**
 - **Docker & Docker Compose**
 
 ### External Services
 
 - **Auth0 Account** (for authentication)
-- **Expo Account** (for mobile app deployment)
 
 ## 🛠️ Installation
 
@@ -120,23 +109,6 @@ AUTH0_AUDIENCE=https://your-api-identifier
 CORS_ALLOW_ALL_ORIGINS=True
 ```
 
-### 3. Mobile App Setup
-
-#### Install Node.js Dependencies
-
-```bash
-cd mobile/allende
-npm install
-```
-
-#### Environment Configuration
-
-Create a `.env` file in `mobile/allende/`:
-
-```bash
-EXPO_PUBLIC_API_HOST=http://localhost:8000
-```
-
 ## 🚀 Running the Application
 
 ### Backend Development Server
@@ -146,17 +118,6 @@ EXPO_PUBLIC_API_HOST=http://localhost:8000
 python manage.py runserver
 
 # The API will be available at http://localhost:8000
-```
-
-### Mobile App Development
-
-```bash
-# Start Expo development server
-cd mobile/allende
-make expo-start
-
-# Or directly with npm
-npm start
 ```
 
 ## 🧪 Testing
@@ -201,4 +162,4 @@ docker-compose logs -f
 ## 🚀 Deployments
 
 - **Automated deployments** Deployments are performed automatically on merge to main.
-- **Simple Infrastructure** Code runs on Railway (backend, appointment finder cron and the web frontend)
+- **Simple Infrastructure** Code runs on Railway (backend and appointment finder cron)
