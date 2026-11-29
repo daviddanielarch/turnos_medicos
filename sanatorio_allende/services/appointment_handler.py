@@ -126,7 +126,7 @@ class AppointmentHandler:
             doctor_name=doctor_name,
             especialidad_name=appointment_to_find.especialidad,
             tipo_de_turno_name=appointment_to_find.nombre_tipo_prestacion,
-            patient_dni=patient.docid,
+            patient_name=patient.name,
             desired_timeframe=appointment_to_find.desired_timeframe
             or FindAppointment.DEFAULT_DESIRED_TIMEFRAME,
             duracion_individual=new_appointment_data.get("duracion_individual"),
