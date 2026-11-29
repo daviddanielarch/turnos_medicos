@@ -6,6 +6,7 @@ import { APP_NAME } from "./brand";
 import Avatar from "./components/Avatar";
 import LogoMark from "./components/LogoMark";
 import EmptyState from "./components/EmptyState";
+import InstallAppButton from "./components/InstallAppButton";
 import Spinner from "./components/Spinner";
 import { formatDocId, prettify } from "./format";
 import Appointments from "./pages/Appointments";
@@ -130,6 +131,7 @@ function Navigation() {
                         {label}
                     </NavLink>
                 ))}
+                <InstallAppButton />
             </div>
 
             <div className="nav-spacer desktop-only" />

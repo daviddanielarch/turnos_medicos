@@ -114,7 +114,9 @@ p {
 }
 
 .nav-link {
-    width: 96px;
+    /* Narrower on small phones when Instalar makes it four */
+    flex: 0 1 96px;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -133,6 +135,15 @@ p {
     display: flex;
     align-items: center;
     justify-content: center;
+}
+
+/* No specificity, so .nav-link's own padding and font size still apply */
+:where(button.nav-link) {
+    background: none;
+    border: none;
+    padding: 0;
+    font-family: inherit;
+    cursor: pointer;
 }
 
 .nav-link-active {
@@ -177,7 +188,7 @@ p {
     }
 
     .nav-link {
-        width: auto;
+        flex: none;
         height: 40px;
         flex-direction: row;
         gap: 10px;
