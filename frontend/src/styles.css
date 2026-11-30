@@ -1080,3 +1080,32 @@ p {
         transform: rotate(360deg);
     }
 }
+
+.install-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin: 16px 0 4px;
+    padding: 0;
+    list-style: none;
+    font-size: 15px;
+    line-height: 21px;
+}
+
+.install-steps li {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.install-step-icon {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--primary-soft);
+    color: var(--primary-ink);
+}
