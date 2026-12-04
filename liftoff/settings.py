@@ -187,9 +187,9 @@ ADMIN_INDEX_TITLE = "Welcome to Turnos Admin"
 
 # Auth0 Configuration
 AUTH0_DOMAIN = os.environ.get("AUTH0_DOMAIN", "daviddanielarch.auth0.com")
-AUTH0_AUDIENCE = os.environ.get(
-    "AUTH0_AUDIENCE", "https://daviddanielarch.auth0.com/api/v2/"
-)
+# The API the access tokens are for: our own Auth0 API, which allows offline
+# access so the web app gets refresh tokens (the Management API gives none)
+AUTH0_AUDIENCE = os.environ.get("AUTH0_AUDIENCE", "https://api.secancelo.com.ar")
 AUTH0_ISSUER = os.environ.get("AUTH0_ISSUER", "https://daviddanielarch.auth0.com/")
 AUTH0_CLIENT_ID = os.environ.get("AUTH0_CLIENT_ID")
 # Auth0 applications whose tokens the API accepts (the token's azp claim),
