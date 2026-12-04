@@ -5,8 +5,9 @@ export const AUTH0_CONFIG = {
     domain: "daviddanielarch.auth0.com",
     // Auth0 "Single Page Application" client
     clientId: import.meta.env.VITE_AUTH0_CLIENT_ID || "8IYHXBrV3fqEEfFsupCZNfXc8ikTS8CB",
-    // The API the access token is for; must match the backend's AUTH0_AUDIENCE
-    audience: import.meta.env.VITE_AUTH0_AUDIENCE || "https://daviddanielarch.auth0.com/api/v2/",
+    // The API the access token is for; must match the backend's AUTH0_AUDIENCE.
+    // Our own Auth0 API: it allows offline access, so sessions renew with refresh tokens
+    audience: import.meta.env.VITE_AUTH0_AUDIENCE || "https://api.secancelo.com.ar",
     scope: "openid profile email",
 } as const;
 
