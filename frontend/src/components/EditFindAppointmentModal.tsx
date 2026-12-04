@@ -14,17 +14,18 @@ interface Props {
     patientId: number;
     onClose: () => void;
     onSaved: () => void;
-    onDeleted: () => void;
+    // Asks to confirm and deletes the search; the page owns the list it is in
+    onDelete: () => void;
+    deleting: boolean;
 }
 
-/** Change the appointment type and timeframe of an existing search, or delete it */
-export default function EditFindAppointmentModal({ appointment, patientId, onClose, onSaved, onDeleted }: Props) {
+/** Change the appointment type and timeframe of an existing search, or start deleting it */
+export default function EditFindAppointmentModal({ appointment, patientId, onClose, onSaved, onDelete, deleting }: Props) {
     const [appointmentTypes, setAppointmentTypes] = useState<AppointmentType[]>([]);
     const [loadingTypes, setLoadingTypes] = useState(false);
     const [selectedTypeId, setSelectedTypeId] = useState<number | null>(null);
     const [selectedTimeframe, setSelectedTimeframe] = useState<string>("anytime");
     const [saving, setSaving] = useState(false);
-    const [deleting, setDeleting] = useState(false);
 
     useEffect(() => {
         if (!appointment) {
@@ -88,35 +89,6 @@ export default function EditFindAppointmentModal({ appointment, patientId, onClo
         }
     };
 
-    const deleteSearch = async () => {
-        setDeleting(true);
-        try {
-            const response = await apiService.deleteFindAppointment(appointment.id);
-            if (response.success) {
-                onDeleted();
-            } else if (response.error === "Has a booked appointment") {
-                showAlert(
-                    "No se puede borrar",
-                    "Esta búsqueda tiene un turno reservado. Primero cancelá el turno reservado desde Turnos.",
-                );
-            } else {
-                showAlert("Error", response.error || "No se pudo borrar la búsqueda");
-            }
-        } catch (error) {
-            console.error("Error deleting find appointment:", error);
-            showAlert("Error", "Error de red al borrar la búsqueda");
-        } finally {
-            setDeleting(false);
-        }
-    };
-
-    const confirmDelete = () => {
-        showAlert("Borrar búsqueda", "¿Querés borrar esta búsqueda? También se descartan los turnos que encontró.", [
-            { text: "Cancelar", style: "cancel" },
-            { text: "Borrar", style: "destructive", onPress: deleteSearch },
-        ]);
-    };
-
     return (
         <Modal
             open
@@ -124,7 +96,7 @@ export default function EditFindAppointmentModal({ appointment, patientId, onClo
             onClose={onClose}
             footer={
                 <>
-                    <button type="button" className="btn btn-danger-text" onClick={confirmDelete} disabled={deleting || saving}>
+                    <button type="button" className="btn btn-danger-text" onClick={onDelete} disabled={deleting || saving}>
                         {deleting ? <Spinner /> : <Trash2 size={16} />}
                         Borrar búsqueda
                     </button>

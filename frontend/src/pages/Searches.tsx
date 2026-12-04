@@ -1,10 +1,11 @@
-import { BellOff, Plus, Users } from "lucide-react";
+import { BellOff, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useMatch, useNavigate } from "react-router-dom";
 import apiService, { FindAppointment } from "../api";
 import Avatar from "../components/Avatar";
 import EditFindAppointmentModal from "../components/EditFindAppointmentModal";
 import EmptyState from "../components/EmptyState";
+import Menu from "../components/Menu";
 import NoPatientState from "../components/NoPatientState";
 import PageHeader from "../components/PageHeader";
 import PatientChip from "../components/PatientChip";
@@ -13,7 +14,9 @@ import Spinner from "../components/Spinner";
 import Switch from "../components/Switch";
 import { timeframeDescription } from "../config";
 import { prettify } from "../format";
+import { withId, withoutId } from "../idSet";
 import { usePatientContext } from "../patient";
+import { useDeleteSearch } from "../useDeleteSearch";
 import { useRefreshOnFocus } from "../useRefreshOnFocus";
 import NewSearch from "./NewSearch";
 import "./Searches.css";
@@ -28,7 +31,7 @@ function countSummary(items: FindAppointment[]): string {
     return parts.join(" · ");
 }
 
-/** The patient's appointment searches, each one switchable on and off; /searches/new adds one */
+/** The patient's appointment searches, each one switchable on and off and deletable; /searches/new adds one */
 export default function Searches() {
     const [items, setItems] = useState<FindAppointment[]>([]);
     const [editing, setEditing] = useState<FindAppointment | null>(null);
@@ -38,6 +41,10 @@ export default function Searches() {
     const { selectedPatient } = usePatientContext();
     const creating = useMatch("/searches/new") !== null;
     const navigate = useNavigate();
+    const { confirmDelete, isDeleting } = useDeleteSearch((id) => {
+        setItems((current) => current.filter((item) => item.id !== id));
+        setEditing((current) => (current?.id === id ? null : current));
+    });
 
     const fetchSearches = useCallback(async () => {
         if (!selectedPatient) return;
@@ -72,7 +79,7 @@ export default function Searches() {
 
         // Show the change right away and undo it if the backend refuses it
         setEnabled(newEnabled);
-        setUpdatingItems((prev) => new Set(prev).add(item.id));
+        setUpdatingItems((prev) => withId(prev, item.id));
 
         let success = false;
         try {
@@ -83,11 +90,7 @@ export default function Searches() {
             console.error("Error updating appointment status:", error);
         }
 
-        setUpdatingItems((prev) => {
-            const next = new Set(prev);
-            next.delete(item.id);
-            return next;
-        });
+        setUpdatingItems((prev) => withoutId(prev, item.id));
         if (!success) setEnabled(!newEnabled);
     };
 
@@ -139,12 +142,14 @@ export default function Searches() {
                                         key={item.id}
                                         item={item}
                                         updating={updatingItems.has(item.id)}
+                                        deleting={isDeleting(item.id)}
                                         onEdit={() => setEditing(item)}
                                         onToggle={() => toggleItem(item)}
+                                        onDelete={() => confirmDelete(item)}
                                     />
                                 ))}
                             </ul>
-                            <p className="hint searches-hint">Tocá una búsqueda para cambiar el tipo de turno o el plazo, o para borrarla.</p>
+                            <p className="hint searches-hint">Tocá una búsqueda para cambiar el tipo de turno o el plazo.</p>
                         </>
                     )}
                 </div>
@@ -169,10 +174,8 @@ export default function Searches() {
                     setEditing(null);
                     fetchSearches();
                 }}
-                onDeleted={() => {
-                    setEditing(null);
-                    setItems((current) => current.filter((item) => item.id !== editing?.id));
-                }}
+                onDelete={() => editing && confirmDelete(editing)}
+                deleting={editing !== null && isDeleting(editing.id)}
             />
         </div>
     );
@@ -181,11 +184,13 @@ export default function Searches() {
 interface RowProps {
     item: FindAppointment;
     updating: boolean;
+    deleting: boolean;
     onEdit: () => void;
     onToggle: () => void;
+    onDelete: () => void;
 }
 
-function SearchRow({ item, updating, onEdit, onToggle }: RowProps) {
+function SearchRow({ item, updating, deleting, onEdit, onToggle, onDelete }: RowProps) {
     const title = item.name ? prettify(item.name) : "Cualquier profesional";
     const tone = item.enabled ? "primary" : "neutral";
 
@@ -222,6 +227,19 @@ function SearchRow({ item, updating, onEdit, onToggle }: RowProps) {
                     checked={item.enabled}
                     label={item.enabled ? `Pausar búsqueda: ${title}` : `Reanudar búsqueda: ${title}`}
                     onChange={onToggle}
+                />
+            )}
+            {deleting ? (
+                <span className="icon-btn">
+                    <Spinner />
+                </span>
+            ) : (
+                <Menu
+                    label={`Más acciones para ${title}`}
+                    items={[
+                        { label: "Editar", icon: Pencil, onSelect: onEdit },
+                        { label: "Borrar búsqueda", icon: Trash2, onSelect: onDelete, danger: true },
+                    ]}
                 />
             )}
         </li>
