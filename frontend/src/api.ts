@@ -129,15 +129,11 @@ class ApiService {
         try {
             let authHeader = null;
 
-            // Get Auth0 credentials if available
+            // Without a token the API can only answer 401: a failed getter fails the request
             if (this.getCredentials) {
-                try {
-                    const credentials = await this.getCredentials();
-                    if (credentials?.accessToken) {
-                        authHeader = `Bearer ${credentials.accessToken}`;
-                    }
-                } catch (error) {
-                    console.log('No valid credentials available');
+                const credentials = await this.getCredentials();
+                if (credentials?.accessToken) {
+                    authHeader = `Bearer ${credentials.accessToken}`;
                 }
             }
 

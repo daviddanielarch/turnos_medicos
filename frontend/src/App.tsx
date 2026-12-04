@@ -2,6 +2,7 @@ import { useAuth0 } from "@auth0/auth0-react";
 import { Bell, CalendarCheck, ChevronsUpDown, CloudOff, LogOut, Users } from "lucide-react";
 import { Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
 import apiService from "./api";
+import { useAccessToken } from "./auth";
 import { APP_NAME } from "./brand";
 import Avatar from "./components/Avatar";
 import LogoMark from "./components/LogoMark";
@@ -23,11 +24,12 @@ const SECTIONS = [
 ];
 
 export default function App() {
-    const { isLoading, isAuthenticated, getAccessTokenSilently } = useAuth0();
+    const { isLoading, isAuthenticated } = useAuth0();
+    const getAccessToken = useAccessToken();
 
     // Set while rendering, not in an effect: PatientProvider's first request
     // runs in its own effect, which React runs before this component's effects
-    apiService.setCredentialsGetter(async () => ({ accessToken: await getAccessTokenSilently() }));
+    apiService.setCredentialsGetter(getAccessToken);
 
     if (isLoading) {
         return <FullScreenSpinner />;

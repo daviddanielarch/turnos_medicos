@@ -20,10 +20,11 @@ createRoot(document.getElementById("root")!).render(
                 audience: AUTH0_CONFIG.audience,
                 scope: AUTH0_CONFIG.scope,
             }}
-            // Keep the session across reloads (Safari blocks the iframe-based silent auth)
+            // Keep the session across reloads with refresh tokens alone. Browsers
+            // block the iframe-based silent auth: when the refresh token is over it
+            // waited 60s for nothing, so the app sends the user to log in instead
             cacheLocation="localstorage"
             useRefreshTokens
-            useRefreshTokensFallback
         >
             <BrowserRouter>
                 <App />

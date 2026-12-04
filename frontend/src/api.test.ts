@@ -50,16 +50,15 @@ describe("apiService", () => {
         expect(response).toEqual({ success: false, error: "Patient not found" });
     });
 
-    it("still calls the API without a token when Auth0 cannot provide one", async () => {
+    it("does not call the API when Auth0 cannot provide a token", async () => {
         apiService.setCredentialsGetter(async () => {
-            throw new Error("login_required");
+            throw new Error("Login required");
         });
-        respondWith(200, { patients: [] });
 
-        await apiService.getPatients();
+        const response = await apiService.getPatients();
 
-        const [, init] = fetchMock.mock.calls[0];
-        expect(init.headers.Authorization).toBeUndefined();
+        expect(response).toEqual({ success: false, error: "Login required" });
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it("reports network failures instead of throwing", async () => {
